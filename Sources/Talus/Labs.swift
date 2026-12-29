@@ -445,7 +445,8 @@ struct TerrainEditor: View {
                     Num("Brush size", $radius, 0.005...0.5); Num("Softness", $soft)
                     Num("Flow", $flow); Num("Level", $level)
                 }.controlSize(.small)
-            }.padding(Space.l).frame(minWidth: 352, maxHeight: .infinity, alignment: .top); Divider()
+            }.padding(Space.l).frame(minWidth: BrushPicker.width + 2 * Space.l, maxHeight: .infinity, alignment: .top);
+            Divider()
             settings.frame(width: Size.panel)
         }
     }

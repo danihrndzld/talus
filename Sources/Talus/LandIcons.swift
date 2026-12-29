@@ -71,6 +71,7 @@ struct EffectButton: View {
     }
 }
 struct BrushPicker: View {
+    static let width = CGFloat(Terrain.PaintMode.allCases.count) * Size.bar
     @Binding var mode: Terrain.PaintMode
     var body: some View {
         HStack(spacing: 0) {
