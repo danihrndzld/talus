@@ -202,6 +202,26 @@ public struct Material: Codable, Equatable {
     /// Bit 0...3 = texture A...D. A+B blends by altitude, A+B+C blends by the alpha of C.
     public var sources = [Int](repeating: 0, count: 15)
     public init(_ name: String = "Plain", _ f: (inout Material) -> Void = { _ in }) { self.name = name; f(&self) }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        v = try c.decode(MaterialValues.self, forKey: .v)
+        volume = try c.decode(Bool.self, forKey: .volume)
+        mode = try c.decode(Int.self, forKey: .mode)
+        additive = try c.decode(Bool.self, forKey: .additive)
+        distanceBlur = try c.decode(Bool.self, forKey: .distanceBlur)
+        receiveShadows = try c.decode(Bool.self, forKey: .receiveShadows)
+        castShadows = try c.decode(Bool.self, forKey: .castShadows)
+        selfShadows = try c.decode(Bool.self, forKey: .selfShadows)
+        blendAltitude = try c.decode(Bool.self, forKey: .blendAltitude)
+        blendDistance = try c.decode(Bool.self, forKey: .blendDistance)
+        slots = try c.decode([TexSlot?].self, forKey: .slots)
+        sources = try c.decode([Int].self, forKey: .sources)
+        guard slots.count == 4, sources.count == Channel.allCases.count else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .slots, in: c, debugDescription: "Material does not have its four textures and 15 channels")
+        }
+    }
     public mutating func use(_ slot: Int, _ t: Texture, scale: Float = 1, mapping: Int = 0, _ ch: [Channel]) {
         slots[slot] = TexSlot(t, mapping: mapping, scale: scale); for c in ch { sources[c.rawValue] |= 1 << slot }
     }
@@ -392,8 +412,16 @@ public struct Scene: Codable, Equatable {
         pictures = try c.decode([Picture].self, forKey: .pictures); camera = try c.decode(Camera.self, forKey: .camera);
         sky = try c.decode(Sky.self, forKey: .sky); render = try c.decode(RenderSettings.self, forKey: .render);
         timeline = try c.decode(Timeline.self, forKey: .timeline)
-        savedCameras = try c.decode([CameraValues?].self, forKey: .savedCameras);
-        families = try c.decode([String].self, forKey: .families); untangle()
+        let views = try c.decode([CameraValues?].self, forKey: .savedCameras)
+        savedCameras = (0..<4).map { $0 < views.count ? views[$0] : nil };
+        families = try c.decode([String].self, forKey: .families); untangle(); limitSettings()
+    }
+    private mutating func limitSettings() {
+        timeline.duration = max(0.1, min(3600, timeline.duration))
+        timeline.fps = max(1, min(240, timeline.fps))
+        render.width = max(1, min(16384, render.width))
+        render.height = max(1, min(16384, render.height))
+        render.samples = max(1, min(65536, render.samples))
     }
     /// Damaged files can hold parent loops, repeated IDs, missing parents or endless nesting. Any of them could make `bounds` recurse forever, some only after a merge.
     mutating func untangle() {

@@ -40,7 +40,7 @@ extension GPUScene {
         let switches = flags(
             m.additive, m.distanceBlur, m.receiveShadows, m.castShadows, m.selfShadows, m.blendAltitude,
             m.blendDistance)
-        mat.append(u4(UInt32(m.mode), switches, m.volume ? 1 : 0))
+        mat.append(F4(bits(m.mode), bits(switches), bits(m.volume ? 1 : 0), 0))
         mat.append(F4(bits(textures[0]), bits(textures[1]), bits(textures[2]), bits(textures[3])))
         for s in m.slots { mat.append(s.map(mapping) ?? .zero) }
         for s in m.slots { mat += placement(s?.xf ?? Xform(scale: V3(1, 1, 1))) }

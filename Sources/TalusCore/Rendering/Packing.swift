@@ -2,7 +2,8 @@ import simd
 
 /// The shader reads rows of four floats. Whole numbers travel in them as raw bits.
 typealias F4 = SIMD4<Float>
-func bits(_ v: Int) -> Float { Float(bitPattern: UInt32(v)) }
+/// A damaged file can hold any number; the shader has a default for the ones it does not know.
+func bits(_ v: Int) -> Float { Float(bitPattern: UInt32(clamping: v)) }
 func bits(_ v: UInt32) -> Float { Float(bitPattern: v) }
 func bits(_ v: Int32) -> Float { Float(bitPattern: UInt32(bitPattern: v)) }
 /// One bit per switch, starting with the lowest.
