@@ -90,6 +90,31 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(sut.pos.y, 0.5)
     }
 
+    // MARK: walk
+    func testWalkingGoesWhereTheEyesLook() {
+        var sut = makeSut(yaw: 90)
+        sut.walk(V3(0, 0, 5), land: nil)
+        assertNear(sut.pos, V3(5, 10, 0))
+    }
+    func testRisingIsStraightUpWhenLookingDown() {
+        var sut = makeSut(pitch: -45)
+        sut.walk(V3(0, 5, 0), land: nil)
+        assertNear(sut.pos, V3(0, 15, 0))
+    }
+    func testTheEyesStayAboveTheLand() {
+        var sut = makeSut()
+        sut.walk(V3(0, -9.5, 0), land: 4)
+        XCTAssertEqual(sut.pos.y, 5.7, accuracy: 1e-4)
+    }
+    func testWalkingHighAboveTheLandKeepsTheHeight() {
+        var sut = makeSut()
+        sut.walk(V3(0, 0, 5), land: 2)
+        assertNear(sut.pos, V3(0, 10, 5))
+    }
+    func testThePaceGrowsWithTheHeight() {
+        assertNear([1, 100, 9000].map(CameraValues.pace(above:)), [8, 120, 400])
+    }
+
     // MARK: moving to a place
     func testHalfWayTurnsTheShortWayRound() {
         XCTAssertEqual(makeSut(yaw: 170).mixed(makeSut(yaw: -170), 0.5).yaw, 180, accuracy: 1e-3)

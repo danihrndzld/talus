@@ -38,6 +38,18 @@ extension CameraValues {
         pos -= (q.act(V3(1, 0, 0)) * d.x - q.act(V3(0, 1, 0)) * d.y) * k
         pos.y = max(pos.y, min(floor, y))
     }
+    /// The height of the eyes above the land.
+    public static let eyes: Float = 1.7
+
+    /// Goes right, up and forward by the parts of `d`, with the eyes above the land.
+    public mutating func walk(_ d: V3, land: Float?) {
+        let q = turned
+        pos += q.act(V3(d.x, 0, 0)) + V3(0, d.y, 0) + q.act(V3(0, 0, d.z))
+        if let land { pos.y = max(pos.y, land + Self.eyes) }
+    }
+    /// How far one second of walking goes: farther when the land is far below.
+    public static func pace(above land: Float) -> Float { max(8, min(400, land * 1.2)) }
+
     /// A viewpoint on the way to another one, turning the short way round.
     public func mixed(_ b: CameraValues, _ t: Float) -> CameraValues {
         guard t < 1 else { return b }
