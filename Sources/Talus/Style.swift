@@ -17,10 +17,11 @@ extension View {
 }
 /// One setting: its name, and its control in the space that is left. The names share a least width, so sliders line up.
 struct Row<C: View>: View {
-    let label: String
+    let label: String, least: CGFloat
     @ViewBuilder var control: C
-    init(_ l: String, @ViewBuilder _ c: () -> C) {
+    init(_ l: String, least: CGFloat = Size.label, @ViewBuilder _ c: () -> C) {
         label = l
+        self.least = least
         control = c()
     }
     var body: some View {
@@ -30,7 +31,7 @@ struct Row<C: View>: View {
             LabeledContent {
                 control.frame(maxWidth: .infinity, alignment: .trailing)
             } label: {
-                Text(label).lineLimit(1).fixedSize().frame(minWidth: Size.label, alignment: .leading)
+                Text(label).lineLimit(1).fixedSize().frame(minWidth: least, alignment: .leading)
                     .accessibilityHidden(true)
             }
         }

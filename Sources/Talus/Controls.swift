@@ -55,7 +55,8 @@ struct Vec: View {
     init(_ l: String, _ v: Binding<V3>) { label = l; _v = v }
     private static let axes = ["X", "Y", "Z"]
     var body: some View {
-        Row(label) {
+        // three numbers need the room more than their name
+        Row(label, least: 64) {
             HStack(spacing: 2) {
                 ForEach(0..<3, id: \.self) { i in
                     Scrub(
@@ -119,7 +120,8 @@ struct Section2<C: View>: View {
             DisclosureGroup(isExpanded: $open) {
                 content
             } label: {
-                Text(title).font(.headline).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                Text(title).font(.headline).padding(.bottom, open ? 6 : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     .onTapGesture { withAnimation { open.toggle() } }
             }
         }
