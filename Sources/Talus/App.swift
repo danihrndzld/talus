@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import TalusCore
 import simd
@@ -9,9 +10,9 @@ struct TalusApp: App {
             .commands { Commands2() };
         Window("Keyboard Shortcuts", id: "keys") { KeyGuide() }.windowResizability(.contentSize).commandsRemoved();
         Settings {
-            VStack(alignment: .leading, spacing: 16) {
-                FingerOptions(); Divider(); SavingOptions()
-            }.padding(20).frame(width: 440)
+            Form {
+                Section("Trackpad") { FingerOptions() }; Section("Finished Pictures") { SavingOptions() }
+            }.formStyle(.grouped).frame(width: 480).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -49,14 +50,27 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminate(_ s: NSApplication) -> NSApplication.TerminateReply {
         guard let j = Jobs.shared.list.first else { return .terminateNow }; let a = NSAlert();
-        a.messageText = "Talus is still working";
-        a.informativeText = "“\(j.title)” is not finished. Quitting now loses it.";
-        a.addButton(withTitle: "Keep Working"); a.addButton(withTitle: "Quit Anyway");
+        a.messageText = "Quit while Talus is still working?";
+        a.informativeText = "“\(j.title)” is not finished. If you quit now, it is lost.";
+        a.addButton(withTitle: "Cancel"); a.addButton(withTitle: "Quit");
         return a.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
     }
 }
+/// The scene of the main window, which the menu bar works on. It stays when an editor has the keys, and that is why this is not a focused object.
+final class Front: ObservableObject {
+    static let shared = Front()
+    private(set) weak var model: Model?
+    private var changes: AnyCancellable?
+    func show(_ m: Model?) {
+        guard m !== model else { return }
+        objectWillChange.send()
+        model = m
+        changes = m?.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+    }
+}
 struct Commands2: Commands {
-    @FocusedObject private var model: Model?; @Environment(\.openWindow) private var openWindow
+    @ObservedObject private var front = Front.shared; @Environment(\.openWindow) private var openWindow
+    private var model: Model? { front.model }
     func b(
         _ t: String, _ k: KeyEquivalent? = nil, _ mod: EventModifiers = .command, sel: Bool = false,
         _ f: @escaping (Model) -> Void
@@ -112,8 +126,8 @@ struct Commands2: Commands {
         CommandMenu("Object") {
             menu("Tool") { ToolItems(model: $0) }; menu("Snapping") { SnapItems(model: $0) }; Divider();
             b("Duplicate", "d", sel: true) { $0.duplicate(Xform(scale: V3(1, 1, 1)), times: 1) };
-            b("Replicate…", "d", [.command, .shift], sel: true) { $0.lab = .replicate };
-            b("Randomize…", sel: true) { $0.lab = .randomize }; Divider(); b("Group", "g", sel: true) { $0.group() };
+            b("Replicate…", "d", [.command, .shift], sel: true) { $0.sheet = .replicate };
+            b("Randomize…", sel: true) { $0.sheet = .randomize }; Divider(); b("Group", "g", sel: true) { $0.group() };
             b("Ungroup", "g", [.command, .shift], sel: true) { $0.ungroup() }; Divider();
             menu("Align", sel: true) { AlignItems(model: $0) }; menu("Flip", sel: true) { FlipItems(model: $0) };
             menu("Reset", sel: true) { ResetItems(model: $0) };
@@ -124,21 +138,16 @@ struct Commands2: Commands {
                 b("Hide", "h", [.command, .option, .shift], sel: true) { $0.hide() }; b("Show All") { $0.showAll() }
             }; Divider()
             Group {
-                b("Edit Terrain or Mesh…", "e", sel: true) { m in
-                    if m.primary?.kind == .terrain {
-                        m.lab = .terrain
-                    } else if m.primary?.kind == .mesh {
-                        m.lab = .mesh
-                    }
-                }; b("Edit Material…", sel: true) { $0.lab = .material }
+                b("Edit Terrain or Mesh", "e", sel: true) { $0.editShape() }
+                b("Edit Material", sel: true) { $0.open(.material) }
             }
         }
         CommandMenu("Scene") {
-            b("Sky Lab…", "k") { $0.lab = .sky }; b("Motion Lab…") { $0.lab = .motion };
-            b("Picture Library…") { $0.lab = .pictures }; b("Scene Report…") { $0.lab = .summary }; Divider();
+            b("Edit Sky", "k") { $0.showSky() }; b("Motion Editor") { $0.open(.motion) };
+            b("Picture Library") { $0.open(.pictures) }; Divider();
             b("Add Key", "k", [.command, .option]) { $0.addKey() };
             b(model?.playing == true ? "Pause" : "Play") { $0.play() }; Divider(); b("Render", "r") { $0.render() };
-            b("Render Options…", "r", [.command, .shift]) { $0.lab = .options };
+            b("Render Options…", "r", [.command, .shift]) { $0.sheet = .options };
             b("Stop Rendering", ".") { $0.stopWork() }; b("Draw Render Area") { $0.drawRegion() };
             b("Clear Render Area") { $0.region = nil };
             b("Copy Picture") { m in
@@ -148,7 +157,7 @@ struct Commands2: Commands {
                     m.note = Note("Render a picture first, with ⌘R.", .notice)
                 }
             }; b("Render History", "y") { $0.showHistory.toggle() }; Divider();
-            b("Render Animation…", "r", [.command, .option]) { $0.lab = .movie }
+            b("Render Animation…", "r", [.command, .option]) { $0.sheet = .movie }
         }
         CommandGroup(before: .toolbar) {
             ForEach(Array(ViewKind.allCases.enumerated()), id: \.element) { i, k in

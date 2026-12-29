@@ -220,31 +220,32 @@ struct HistoryCell: View {
 struct FingerOptions: View {
     @AppStorage("fingersPan") private var pan = false
     var body: some View {
-        Picker("Two fingers on the trackpad:", selection: $pan) {
-            Text("Orbit, and pan with ⇧").tag(false); Text("Pan, and orbit with ⇧").tag(true)
+        Picker("Two-finger drag", selection: $pan) {
+            Text("Orbit (Shift to Pan)").tag(false); Text("Pan (Shift to Orbit)").tag(true)
         }
     }
 }
 struct SavingOptions: View {
     @AppStorage("autosave") private var autosave = true; @AppStorage("picturesFolder") private var folder = ""
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Toggle("Save every finished picture automatically", isOn: $autosave);
-            HStack {
-                Text("Folder:");
-                Text((Prefs.pictures.path as NSString).abbreviatingWithTildeInPath).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle);
-                Spacer(); Button("Choose…") { if let u = Panels.folder("Save Pictures Here") { folder = u.path } }
-            }.disabled(!autosave).id(folder)
-        }
+        Toggle("Save automatically", isOn: $autosave)
+        LabeledContent("Save to") {
+            Text((Prefs.pictures.path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
+            Button("Choose…") { if let u = Panels.folder("Save Pictures Here") { folder = u.path } }
+        }.disabled(!autosave).id(folder)
     }
 }
 struct RenderOptionsSheet: View {
     @ObservedObject var model: Model; @AppStorage("renderMode") private var mode = 0;
     @AppStorage("renderScale") private var scale = 1.0; @AppStorage("panorama") private var panorama = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Render Options").font(.title3.weight(.semibold))
+        SheetFrame(
+            title: "Render Options", width: 460, confirm: model.region == nil || panorama ? "Render" : "Render Area",
+            cancel: { model.sheet = nil },
+            done: {
+                model.sheet = nil; model.render()
+            }
+        ) {
             Form {
                 Picker("Show", selection: $mode) {
                     ForEach(RenderMode.allCases.filter { $0 != .objectID }) { Text($0.label).tag(Int($0.rawValue)) }
@@ -259,15 +260,9 @@ struct RenderOptionsSheet: View {
                         Text($0 == 1 ? "Off" : "\($0) rays per pixel").tag($0)
                     }
                 }; Toggle("360° panorama", isOn: $panorama)
-            }
-            Divider(); SavingOptions()
-            HStack {
-                Spacer(); Button("Close") { model.lab = nil }.keyboardShortcut(.cancelAction);
-                Button(model.region == nil || panorama ? "Render" : "Render Area") {
-                    model.lab = nil; model.render()
-                }.keyboardShortcut(.defaultAction)
-            }
-        }.padding(20).frame(width: 440)
+                Section("Finished Pictures") { SavingOptions() }
+            }.formStyle(.grouped).scrollDisabled(true)
+        }
     }
 }
 
@@ -315,8 +310,8 @@ struct KeyGuide: View {
 struct Scrub: View {
     let label: String; @Binding var v: Float; @State private var last: CGFloat = 0
     var body: some View {
-        Text(label).font(.caption2).foregroundStyle(.tertiary).frame(width: 9, height: 16).contentShape(Rectangle())
-            .onHover { ($0 ? NSCursor.resizeLeftRight : .arrow).set() }.help("Drag sideways to change").gesture(
+        Text(label).font(.caption).foregroundStyle(.secondary).frame(width: 14, height: 20).contentShape(Rectangle())
+            .sideways().help("Drag sideways to change").gesture(
                 DragGesture(minimumDistance: 1).onChanged { d in
                     v +=
                         Float(d.translation.width - last) * max(0.1, abs(v) * 0.005)
@@ -324,5 +319,15 @@ struct Scrub: View {
                     last = d.translation.width
                 }.onEnded { _ in last = 0 }
             ).accessibilityHidden(true)
+    }
+}
+extension View {
+    /// The pointer of something that people drag sideways.
+    @ViewBuilder fileprivate func sideways() -> some View {
+        if #available(macOS 15, *) {
+            pointerStyle(.columnResize)
+        } else {
+            onHover { ($0 ? NSCursor.resizeLeftRight : .arrow).set() }
+        }
     }
 }

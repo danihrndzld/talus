@@ -8,8 +8,8 @@ public enum Channel: Int, CaseIterable, Codable, Identifiable {
     public var isColor: Bool { rawValue >= 9 }
     public var label: String {
         [
-            "Diffusion", "Ambience", "Specularity", "Metallicity", "Bump Height", "Transparency", "Reflection",
-            "Refraction", "Base Density", "Diffuse", "Ambient", "Specular", "Specular Halo", "Transparent", "Volume",
+            "Diffusion", "Ambience", "Specularity", "Metallicity", "Bump height", "Transparency", "Reflection",
+            "Refraction", "Base density", "Diffuse", "Ambient", "Specular", "Specular halo", "Transparent", "Volume",
         ][rawValue]
     }
     public var range: ClosedRange<Float> { self == .bump ? -2...2 : self == .refraction ? 1...3 : 0...1 }

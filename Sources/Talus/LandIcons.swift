@@ -64,7 +64,7 @@ struct EffectButton: View {
     var body: some View {
         Button(action: act) {
             HStack(spacing: 8) {
-                LandIcon.image(tool); Text(tool.rawValue).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.85);
+                LandIcon.image(tool); Text(tool.rawValue).font(.subheadline).lineLimit(1);
                 Spacer(minLength: 0)
             }
         }.buttonStyle(ToolStyle(height: 28))
@@ -79,7 +79,7 @@ struct BrushPicker: View {
                     mode = m
                 } label: {
                     VStack(spacing: 2) {
-                        LandIcon.image(m); Text(m.rawValue).font(.system(size: 11))
+                        LandIcon.image(m); Text(m.rawValue).font(.subheadline)
                     }.frame(maxWidth: .infinity)
                 }.buttonStyle(ToolStyle(on: mode == m, height: 44)).accessibilityAddTraits(
                     mode == m ? .isSelected : [])

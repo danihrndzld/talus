@@ -281,7 +281,7 @@ public enum Presets {
             $0.volumetricWorld = true; $0.v.altitude = 24; $0.v.azimuth = 12; $0.v.volumetric = 0.5;
             $0.v.cloudCover = 0.6
         },
-        Sky("Studio Grey") {
+        Sky("Studio Gray") {
             $0.mode = 3; $0.v.skyColor = c(0.45, 0.46, 0.48); $0.cumulus = false; $0.stratus = false;
             $0.v.ambient = c(0.8, 0.8, 0.82)
         },

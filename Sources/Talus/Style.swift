@@ -15,7 +15,7 @@ extension View {
         }
     }
 }
-/// One setting: its name in a column of fixed width, and its control in the space that is left.
+/// One setting: its name, and its control in the space that is left. The names share a least width, so sliders line up.
 struct Row<C: View>: View {
     let label: String
     @ViewBuilder var control: C
@@ -27,13 +27,19 @@ struct Row<C: View>: View {
         if label.isEmpty {
             control
         } else {
-            HStack(spacing: 8) {
-                Text(label).lineLimit(1).minimumScaleFactor(0.8).frame(width: Size.label, alignment: .leading)
+            LabeledContent {
+                control.frame(maxWidth: .infinity, alignment: .trailing)
+            } label: {
+                Text(label).lineLimit(1).fixedSize().frame(minWidth: Size.label, alignment: .leading)
                     .accessibilityHidden(true)
-                control.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(minHeight: 24)
+            }
         }
     }
+}
+/// The settings of a panel or an editor, drawn as macOS draws them.
+struct Fields<C: View>: View {
+    @ViewBuilder var content: C
+    var body: some View { Form { content }.formStyle(.grouped).controlSize(.small) }
 }
 /// A flat button that answers to the pointer: for the bars around the picture.
 struct ToolStyle: ButtonStyle {
@@ -47,13 +53,13 @@ struct ToolStyle: ButtonStyle {
         var body: some View {
             c.label.font(.system(size: 13)).imageScale(.large).padding(.horizontal, 7)
                 .frame(minWidth: height, minHeight: height, maxHeight: height)
-                .foregroundStyle(on ? Color.accentColor : .primary)
+                .foregroundStyle(.primary)
                 .background(fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .contentShape(Rectangle()).opacity(enabled ? 1 : 0.35)
                 .onHover { hover = $0 }.animation(.easeOut(duration: 0.15), value: hover)
         }
         private var fill: Color {
-            if on { return .accentColor.opacity(0.18) }
+            if on { return .accentColor.opacity(0.3) }
             return .primary.opacity(c.isPressed ? 0.14 : hover && enabled ? 0.07 : 0)
         }
     }
@@ -76,8 +82,7 @@ struct Tile: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2)
                     .padding(-3).opacity(chosen ? 1 : 0)
             }.shadow(color: .black.opacity(hover ? 0.25 : 0), radius: 4, y: 2).scaleEffect(hover && !still ? 1.04 : 1)
-            Text(name).font(.system(size: 11)).foregroundStyle(chosen ? .primary : .secondary).lineLimit(1)
-                .minimumScaleFactor(0.85)
+            Text(name).font(.subheadline).foregroundStyle(chosen ? .primary : .secondary).lineLimit(1)
         }.frame(width: size).contentShape(Rectangle()).onHover { hover = $0 }
             .animation(.easeOut(duration: 0.15), value: hover).accessibilityElement(children: .combine)
             .accessibilityAddTraits(chosen ? .isSelected : [])

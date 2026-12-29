@@ -12,23 +12,42 @@ struct Num: View {
     var body: some View {
         Row(label) {
             HStack(spacing: 8) {
-                if let r = range {
-                    Slider(
-                        value: Binding {
-                            max(r.lowerBound, min(r.upperBound, v))
-                        } set: {
-                            v = $0
-                        }, in: r
-                    )
-                    .accessibilityLabel(label)
-                } else {
-                    Spacer(minLength: 0)
-                }
+                if let r = range { slider(r).labelsHidden().accessibilityLabel(label) }
                 TextField(label, value: $v, format: .number.precision(.fractionLength(0...digits))).labelsHidden()
                     .multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).monospacedDigit()
                     .frame(width: Size.number).accessibilityLabel(label)
             }
         }
+    }
+    /// A range with both signs fills from zero.
+    @ViewBuilder private func slider(_ r: ClosedRange<Float>) -> some View {
+        let b = Binding {
+            max(r.lowerBound, min(r.upperBound, v))
+        } set: {
+            v = $0
+        }
+        if #available(macOS 26, *), r.lowerBound < 0, r.upperBound > 0 {
+            Slider(value: b, in: r, neutralValue: 0) { Text(label) }
+        } else {
+            Slider(value: b, in: r) { Text(label) }
+        }
+    }
+}
+/// A whole number that goes up and down in steps.
+struct Count: View {
+    let label: String; @Binding var v: Int; let range: ClosedRange<Int>, step: Int
+    init(_ l: String, _ v: Binding<Int>, _ r: ClosedRange<Int>, step: Int = 1) {
+        label = l; _v = v; range = r; self.step = step
+    }
+    var body: some View {
+        let low = Double(range.lowerBound), high = Double(range.upperBound)
+        Stepper(
+            label,
+            value: Binding {
+                Double(v)
+            } set: {
+                v = Int(max(low, min(high, $0.rounded())))
+            }, in: low...high, step: Double(step), format: .number)
     }
 }
 struct Vec: View {
@@ -55,7 +74,7 @@ struct Vec: View {
                         },
                         format: .number.precision(.fractionLength(0...(abs(v[i]) < 10 ? 2 : abs(v[i]) < 100 ? 1 : 0)))
                     ).labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
-                        .font(.system(size: 11).monospacedDigit()).help("\(v[i])").accessibilityLabel(
+                        .monospacedDigit().frame(maxWidth: 64).help("\(v[i])").accessibilityLabel(
                             "\(label) \(Self.axes[i])")
                 }
             }
@@ -89,29 +108,20 @@ struct Choice: View {
         }
     }
 }
-/// A part of a panel that opens and closes.
+/// A part of a panel that opens and closes, and stays as people leave it.
 struct Section2<C: View>: View {
-    let title: String; @State var open = true; @ViewBuilder var content: C
-    @Environment(\.accessibilityReduceMotion) private var still
+    let title: String; @AppStorage private var open: Bool; @ViewBuilder var content: C
     init(_ t: String, open: Bool = true, @ViewBuilder _ c: () -> C) {
-        title = t; _open = State(initialValue: open); content = c()
+        title = t; _open = AppStorage(wrappedValue: open, "section." + t); content = c()
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(still ? nil : .snappy(duration: 0.25)) { open.toggle() }
+        Section {
+            DisclosureGroup(isExpanded: $open) {
+                content
             } label: {
-                HStack {
-                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary); Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.tertiary).rotationEffect(.degrees(open ? 90 : 0))
-                }.frame(height: 36).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityValue(open ? "Open" : "Closed")
-            if open {
-                VStack(alignment: .leading, spacing: 8) { content }.padding(.bottom, 16)
-                    .frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
+                Text(title).font(.headline).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    .onTapGesture { withAnimation { open.toggle() } }
             }
-            Divider()
         }
     }
 }
@@ -121,7 +131,7 @@ struct CurveEditor: View {
     var body: some View {
         GeometryReader { g in
             ZStack {
-                RoundedRectangle(cornerRadius: 4).fill(.black.opacity(0.35));
+                RoundedRectangle(cornerRadius: 6).fill(.quaternary);
                 Path { p in
                     for i in 1..<4 {
                         let k = CGFloat(i) / 4; p.move(to: CGPoint(x: k * g.size.width, y: 0));
@@ -129,7 +139,7 @@ struct CurveEditor: View {
                         p.move(to: CGPoint(x: 0, y: k * g.size.height));
                         p.addLine(to: CGPoint(x: g.size.width, y: k * g.size.height))
                     }
-                }.stroke(.white.opacity(0.12));
+                }.stroke(.separator);
                 Path { p in
                     for i in 0...80 {
                         let x = Float(i) / 80,
@@ -138,7 +148,7 @@ struct CurveEditor: View {
                     }
                 }.stroke(Color.accentColor, lineWidth: 2)
                 ForEach(c.indices, id: \.self) { i in
-                    Circle().fill(.white).frame(width: 9, height: 9).position(
+                    Circle().fill(.white).stroke(Color.accentColor, lineWidth: 1.5).frame(width: 9, height: 9).position(
                         x: CGFloat(i) / CGFloat(max(1, c.count - 1)) * g.size.width,
                         y: CGFloat(1 - c[i]) * g.size.height)
                 }
@@ -149,7 +159,11 @@ struct CurveEditor: View {
                         0, min(c.count - 1, Int((d.location.x / g.size.width * CGFloat(c.count - 1)).rounded())));
                     c[i] = Float(max(0, min(1, 1 - d.location.y / g.size.height)))
                 })
-        }.accessibilityLabel(label)
+        }.accessibilityLabel(label).accessibilityChildren {
+            ForEach(c.indices, id: \.self) { i in
+                Slider(value: $c[i], in: 0...1) { Text("\(label), point \(i + 1) of \(c.count)") }
+            }
+        }
     }
 }
 
@@ -318,19 +332,19 @@ enum Libraries {
         p.prompt = prompt; return p.runModal() == .OK ? p.url : nil
     }
 }
+/// A question or a task over the window: its name, its settings, and the button that does it.
 struct SheetFrame<C: View>: View {
-    let title: String, width: CGFloat, height: CGFloat; var cancel: (() -> Void)?; let done: () -> Void;
+    let title: String, width: CGFloat; var height: CGFloat? = nil; var confirm = "Done", ready = true
+    let cancel: () -> Void, done: () -> Void
     @ViewBuilder var content: C
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.headline).padding([.top, .horizontal], 20).padding(.bottom, 4)
+            content.frame(maxWidth: .infinity, maxHeight: height == nil ? nil : .infinity)
             HStack {
-                Text(title).font(.system(size: 15, weight: .semibold)); Spacer()
-            }.padding(.horizontal, Size.margin).frame(height: Size.bar); Divider();
-            content.frame(maxWidth: .infinity, maxHeight: .infinity); Divider()
-            HStack {
-                Spacer(); if let c = cancel { Button("Cancel", action: c).keyboardShortcut(.cancelAction) };
-                Button("Done", action: done).keyboardShortcut(.defaultAction)
-            }.padding(.horizontal, Size.margin).frame(height: 52)
-        }.frame(width: width, height: height)
+                Spacer(); Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Button(confirm, action: done).keyboardShortcut(.defaultAction).disabled(!ready)
+            }.padding(20)
+        }.frame(width: width, height: height).fixedSize(horizontal: false, vertical: height == nil)
     }
 }

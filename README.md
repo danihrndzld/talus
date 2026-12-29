@@ -40,7 +40,7 @@ Talus rendered every picture here. The scenes are in [`Examples`](Examples), so 
 
 | Material editing | Terrain Editor |
 |---|---|
-| ![A gold ring selected in the scene, with its material settings beside it](docs/images/app-edit.jpg) | ![The Terrain Editor with height colours, brushes and a 3D preview](docs/images/app-terrain.jpg) |
+| ![A gold ring selected in the scene, with its material settings beside it](docs/images/app-edit.jpg) | ![The Terrain Editor with height colors, brushes and a 3D preview](docs/images/app-terrain.jpg) |
 
 ## Install
 
@@ -87,7 +87,7 @@ Talus.app/Contents/MacOS/Talus --render scene.talus movie.mov
 
 Talus imports `.br4` scenes, `.obp` objects and `.mat` materials that you own. It reads objects, groups, booleans, meshes, terrain, paths, lights, the camera and the sun direction.
 
-It approximates layered textures from their colours. It does not read animation or the other sky settings, and it does not open `.bsk` or `.brt` libraries.
+It approximates layered textures from their colors. It does not read animation or the other sky settings, and it does not open `.bsk` or `.brt` libraries.
 
 ## Build from source
 

@@ -171,7 +171,7 @@ public struct LegacyImport {
         var s: [String] = []
         if approximated > 0 {
             s.append(
-                "\(approximated) materials use layered textures. Their colours and channel values were read; "
+                "\(approximated) materials use layered textures. Their colors and channel values were read; "
                     + "the pattern itself is approximated.")
         }
         if unreadable > 0 { s.append("\(unreadable) objects could not be read and were skipped.") }

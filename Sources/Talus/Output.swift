@@ -273,11 +273,13 @@ struct MovieSheet: View {
     @AppStorage("movieSamples") private var samples = 4; @AppStorage("movieScale") private var scale = 1.0;
     @State private var from = 0.0; @State private var to = 0.0
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Render Animation").font(.title3.weight(.semibold))
+        SheetFrame(
+            title: "Render Animation", width: 480, confirm: "Render…", ready: to > from,
+            cancel: { model.sheet = nil }, done: go
+        ) {
             Form {
                 Picker("Format", selection: $format) {
-                    Text("H.264 movie").tag(0); Text("ProRes movie").tag(1); Text("PNG frames").tag(2)
+                    Text("H.264 Movie").tag(0); Text("ProRes Movie").tag(1); Text("PNG Image Sequence").tag(2)
                 };
                 Picker("Size", selection: $scale) {
                     ForEach([0.25, 0.5, 1, 2], id: \.self) {
@@ -290,24 +292,22 @@ struct MovieSheet: View {
                 Picker("Smoothing", selection: $samples) {
                     ForEach([1, 4, 16, 36, 64], id: \.self) { Text($0 == 1 ? "Off" : "\($0) rays per pixel").tag($0) }
                 }
-                HStack {
-                    TextField("From", value: $from, format: .number).frame(width: 110);
-                    TextField("to", value: $to, format: .number).frame(width: 90);
-                    Text("seconds, \(model.scene.timeline.fps) frames per second").foregroundStyle(.secondary)
+                LabeledContent("Range") {
+                    HStack(spacing: 6) {
+                        TextField("From", value: $from, format: .number).frame(width: 60);
+                        Text("to"); TextField("To", value: $to, format: .number).frame(width: 60); Text("seconds")
+                    }.labelsHidden().textFieldStyle(.roundedBorder)
                 }
-            }
-            Text("You can keep working while it renders. If you stop it, the finished frames are kept.").font(.callout)
-                .foregroundStyle(.secondary)
-            HStack {
-                Spacer(); Button("Close") { model.lab = nil }.keyboardShortcut(.cancelAction);
-                Button("Render…", action: go).keyboardShortcut(.defaultAction).disabled(to <= from)
-            }
-        }.padding(20).frame(width: 500).onAppear { to = model.scene.timeline.duration }
+                LabeledContent("Frames per second", value: "\(model.scene.timeline.fps)")
+                Text("You can keep working while it renders. If you stop it, the finished frames are kept.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }.formStyle(.grouped).scrollDisabled(true)
+        }.onAppear { to = model.scene.timeline.duration }
     }
     static func even(_ x: Int, _ s: Double) -> Int { max(2, Int(Double(x) * s) / 2 * 2) }
     func go() {
         guard to > from, let u = format == 2 ? Panels.folder("Save Frames Here") : Panels.save("Animation", "mov")
-        else { return }; model.lab = nil;
+        else { return }; model.sheet = nil;
         Self.start(model, u, format: format, samples: samples, scale: scale, range: max(0, from)...to)
     }
     /// Renders in the background; the status list shows progress and can stop it.

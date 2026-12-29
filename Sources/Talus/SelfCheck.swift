@@ -321,6 +321,31 @@
             check(find(w.contentView) === v, "the view survives hiding the panels");
             d.removeObject(forKey: "picturesFolder"); d.set(false, forKey: "autosave")
         }
+        /// An editor changes the scene itself, and the commands of the menu bar keep working while it has the keys.
+        static func editing(_ m: Model, _ land: UUID) async {
+            m.selection = [land]; m.open(.terrain); await wait(0.5);
+            guard let e = m.editors[.terrain] else { check(false, "the editor exists"); return }
+            let h0 = m.shown[land]!.terrain!.h
+            // SwiftUI gestures need the focus, which the check never takes, so the stroke goes to the model
+            m.holding = true
+            for x in [Float(0.4), 0.6] {
+                m.edit("Raise Land", live: true) {
+                    $0[land]?.terrain?.paint(
+                        at: SIMD2(x, 0.5), radius: 0.1, softness: 0.5, flow: 0.5, level: 0.5, mode: .raise)
+                }; await wait(1)
+            }
+            m.holding = false; check(m.shown[land]!.terrain!.h != h0, "a brush stroke changes the land");
+            check(e.undoManager === m.undo, "the editor shares the undo of the scene"); m.undo?.undo();
+            check(m.shown[land]?.terrain?.h == h0, "one undo takes back a stroke that rested for a second");
+            if let menu = NSApp.mainMenu?.items.first(where: { $0.title == "Scene" })?.submenu {
+                menu.delegate?.menuNeedsUpdate?(menu); menu.update()
+                check(
+                    menu.items.first { $0.title == "Render" }?.isEnabled == true,
+                    "the menu bar works while an editor is open")
+            } else {
+                check(false, "the Scene menu exists")
+            }; await wait(0.2)
+        }
         /// Pictures for the README: opens the example scenes in `from` and saves the window.
         static func shots(_ m: Model, _ w: NSWindow, _ from: URL, _ dir: URL) async {
             NSApp.appearance = NSAppearance(named: .darkAqua); w.setContentSize(NSSize(width: 1440, height: 860));
@@ -345,11 +370,11 @@
             }; m.showHistory = false
             await open("Checker Dream"); m.tab = .material; m.display = .both;
             m.selection = Set(m.scene.objects.filter { $0.name == "Gold Ring" }.map(\.id)); m.run.result = nil;
-            m.note = nil; await wait(6); shot(w, dir.appendingPathComponent("edit.png")); m.lab = .material;
-            await wait(5); shot(w.attachedSheet, dir.appendingPathComponent("materials.png")); m.lab = nil;
+            m.note = nil; await wait(6); shot(w, dir.appendingPathComponent("edit.png")); m.open(.material);
+            await wait(5); shot(m.editors[.material], dir.appendingPathComponent("materials.png")); m.closeEditors();
             await wait(0.8)
             await open("Emerald Pyramid"); m.selection = Set(m.scene.objects.filter { $0.name == "Mesas" }.map(\.id));
-            m.lab = .terrain; await wait(5); shot(w.attachedSheet, dir.appendingPathComponent("terrain.png"))
+            m.open(.terrain); await wait(5); shot(m.editors[.terrain], dir.appendingPathComponent("terrain.png"))
             d.removeObject(forKey: "picturesFolder")
         }
         static func run(_ dir: URL) async {
@@ -451,14 +476,19 @@
             shot(w, dir.appendingPathComponent("05-director-wire.png"));
             m.tab = .object; m.viewKind = .camera; m.display = .both
             m.createStone(); let stone = m.selection.first!
-            for (l, s) in [
-                (Lab.terrain, land), (.material, ball), (.sky, ball), (.mesh, stone), (.motion, cube),
-                (.pictures, ball), (.options, ball), (.movie, ball), (.replicate, ball), (.randomize, ball),
-                (.summary, ball),
+            for (e, s) in [
+                (Editor.terrain, land), (.material, ball), (.mesh, stone), (.motion, cube), (.pictures, ball),
             ] {
-                m.selection = [s]; m.lab = l; await wait(l == .material ? 3 : 1.8);
-                check(w.attachedSheet != nil, "\(l.rawValue) opens");
-                shot(w.attachedSheet, dir.appendingPathComponent("lab-\(l.rawValue).png")); m.lab = nil; await wait(0.7)
+                m.selection = [s]; m.open(e); await wait(e == .material ? 3 : 1.8);
+                check(m.editors[e]?.isVisible == true, "\(e.rawValue) opens");
+                shot(m.editors[e], dir.appendingPathComponent("editor-\(e).png"))
+            }
+            await editing(m, land); m.closeEditors(); check(m.editors.isEmpty, "the editors close")
+            m.selection = [ball]
+            for l in Sheet.allCases {
+                m.sheet = l; await wait(1.8); check(w.attachedSheet != nil, "\(l.rawValue) opens");
+                shot(w.attachedSheet, dir.appendingPathComponent("sheet-\(l.rawValue).png")); m.sheet = nil;
+                await wait(0.7)
             }
             await navigating(m, w, v, dir, ball); await rendering(m, w, v, dir, ball)
             do {

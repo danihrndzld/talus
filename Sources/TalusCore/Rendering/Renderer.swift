@@ -6,7 +6,7 @@ import simd
 public enum RenderMode: UInt32, CaseIterable, Identifiable {
     case beauty, mask, distance, altitude, objectID
     public var id: UInt32 { rawValue }
-    public var label: String { ["Full Colour", "Object Mask", "Distance", "Altitude", "Object ID"][Int(rawValue)] }
+    public var label: String { ["Full Color", "Object Mask", "Distance", "Altitude", "Object ID"][Int(rawValue)] }
 }
 public struct RenderOptions: Equatable {
     public var antialias = true, textures = true, shadows = true, maxDepth = 6

@@ -23,10 +23,6 @@ enum ViewKind: String, CaseIterable, Identifiable {
 enum Display: String, CaseIterable, Identifiable {
     case render = "Rendered", both = "Rendered With Wireframe", wire = "Wireframe"; var id: String { rawValue }
 }
-enum Lab: String, Identifiable {
-    case terrain, material, sky, mesh, motion, pictures, options, movie, replicate, randomize, summary;
-    var id: String { rawValue }
-}
 
 /// The open document: the scene plus everything the window shows about it.
 final class Model: ReferenceFileDocument {
@@ -37,7 +33,7 @@ final class Model: ReferenceFileDocument {
     @Published private(set) var shown: Scene
     @Published var selection = Set<UUID>() { didSet { if selection != oldValue { touched() } } }
     @Published var tab = Tab.object; @Published var sidebar = true; @Published var tool = Tool.move;
-    @Published var lab: Lab?;
+    @Published var sheet: Sheet?; var editors: [Editor: EditorWindow] = [:];
     @Published var viewKind = ViewKind.camera { didSet { touched() } };
     @Published var display = Display(rawValue: Prefs.kept("display", "")) ?? .both {
         didSet { Prefs.d.set(display.rawValue, forKey: "display"); touched() }
@@ -74,6 +70,8 @@ final class Model: ReferenceFileDocument {
     let run = RenderRun()
     weak var undo: UndoManager?
     private var lastEdit = ("", Date.distantPast), player: Timer?
+    /// True from the press to the release of a drag, which is one undo step however long it rests.
+    var holding = false { didSet { if holding != oldValue { lastEdit = ("", .distantPast) } } }
     static let step = 1.0 / 30
 
     init(_ s: Scene = .starter()) { scene = s; shown = s.at(0); run.model = self; resetDirector() }
@@ -131,7 +129,7 @@ final class Model: ReferenceFileDocument {
             s.camera.v.pos -= m.point(.zero)
         }
         if autoKey || !s.timeline.tracks.isEmpty { keyChanges(&s, before) }
-        let same = live && lastEdit.0 == name && Date().timeIntervalSince(lastEdit.1) < 0.8;
+        let same = live && lastEdit.0 == name && (holding || Date().timeIntervalSince(lastEdit.1) < 0.8);
         lastEdit = (live ? name : "", Date())
         if !same { register(old, selection, name) }; scene = s; selection = selection.filter { s.index($0) != nil }
     }
@@ -307,7 +305,7 @@ final class Model: ReferenceFileDocument {
     }
 
     // MARK: arranging
-    enum Edge: String, CaseIterable { case low = "Minimum", mid = "Centre", high = "Maximum" }
+    enum Edge: String, CaseIterable { case low = "Minimum", mid = "Center", high = "Maximum" }
     func align(_ axis: Int, _ e: Edge) {
         let s = shown, w = s.worlds(); guard let all = box(s) else { return };
         func at(_ b: (V3, V3)) -> Float { e == .low ? b.0[axis] : e == .high ? b.1[axis] : (b.0[axis] + b.1[axis]) / 2 }
@@ -358,7 +356,7 @@ final class Model: ReferenceFileDocument {
         else { return nil }; return p.y - j.pixel(0, 0).y
     }
     func toCentre() {
-        transform("Move to World Centre") { _, m in
+        transform("Move to World Center") { _, m in
             var m = m; m[3] = SIMD4(0, 0, 0, 1); return m
         }
     }
@@ -456,8 +454,8 @@ final class Model: ReferenceFileDocument {
         guard let d = NSPasteboard.general.data(forType: Self.clip), var s = try? Scene.load(d) else { return };
         let src = s.objects; s.objects = []; let new = s.copy(src); edit("Paste") { $0.merge(s) }; selection = new
     }
-    func setMaterial(_ m: Material) {
-        edit("Apply Material") { s in
+    func setMaterial(_ m: Material, live: Bool = false) {
+        edit(live ? "Edit Material" : "Apply Material", live: live) { s in
             let ids = selection.reduce(into: Set<UUID>()) { $0.formUnion(s.descendants($1)) };
             for i in s.objects.indices where ids.contains(s.objects[i].id) && s.objects[i].kind != .light {
                 s.objects[i].material = m

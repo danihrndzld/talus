@@ -19,51 +19,49 @@ enum SkyTools {
         -> some View
     { Num(t, m.bind(k, t), r) }
     @ViewBuilder static func sun(_ m: Model) -> some View {
-        HStack {
-            SunDial(az: m.bind(\.sky.v.azimuth, "Sun Direction"), alt: m.bind(\.sky.v.altitude, "Sun Direction")).frame(
-                width: 84, height: 84);
-            VStack(alignment: .leading) {
-                Toggle("Sunlight", isOn: m.bind(\.sky.sunOn, "Sunlight"));
-                Toggle("Turns with camera", isOn: m.bind(\.sky.linkSun, "Link Sun"));
-                Tint("Sun", m.bind(\.sky.v.sunColor, "Sun Colour"))
-            }
+        Toggle("Sunlight", isOn: m.bind(\.sky.sunOn, "Sunlight"))
+        Row("Position") {
+            SunDial(az: m.bind(\.sky.v.azimuth, "Sun Direction"), alt: m.bind(\.sky.v.altitude, "Sun Direction"))
+                .frame(width: 84, height: 84)
         }
-        f(m, "Direction", \.sky.v.azimuth, -180...180); f(m, "Height", \.sky.v.altitude, -90...90);
-        f(m, "Disc size", \.sky.v.sunDisc, 0...6); f(m, "Glow", \.sky.v.sunGlow, 0...2);
-        Tint("Glow colour", m.bind(\.sky.v.haloColor, "Glow Colour")); f(m, "Shadow strength", \.sky.v.shadows);
-        Tint("Ambient light", m.bind(\.sky.v.ambient, "Ambient"))
+        f(m, "Direction", \.sky.v.azimuth, -180...180); f(m, "Height", \.sky.v.altitude, -90...90)
+        Toggle("Turn with camera", isOn: m.bind(\.sky.linkSun, "Link Sun"))
+        Tint("Sun color", m.bind(\.sky.v.sunColor, "Sun Color")); f(m, "Disc size", \.sky.v.sunDisc, 0...6)
+        f(m, "Glow", \.sky.v.sunGlow, 0...2); Tint("Glow color", m.bind(\.sky.v.haloColor, "Glow Color"))
+        f(m, "Shadow strength", \.sky.v.shadows); Tint("Ambient light", m.bind(\.sky.v.ambient, "Ambient"))
     }
     @ViewBuilder static func night(_ m: Model) -> some View {
-        f(m, "Moon phase", \.sky.v.moonPhase); f(m, "Moon size", \.sky.v.moonSize, 0.2...8);
-        f(m, "Edge softness", \.sky.v.moonSoftness); f(m, "Earthshine", \.sky.v.earthshine);
-        f(m, "Stars", \.sky.v.stars, 0...2); f(m, "Comets", \.sky.v.comets);
-        f(m, "Horizon illusion", \.sky.v.horizonIllusion); f(m, "Ring", \.sky.v.ring);
-        f(m, "Ring radius", \.sky.v.ringRadius, 0.05...1);
-        Toggle("Second ring", isOn: m.bind(\.sky.secondaryRing, "Second Ring")); f(m, "Rainbow", \.sky.v.rainbow);
+        f(m, "Moon phase", \.sky.v.moonPhase); f(m, "Moon size", \.sky.v.moonSize, 0.2...8)
+        f(m, "Edge softness", \.sky.v.moonSoftness); f(m, "Earthshine", \.sky.v.earthshine)
+        f(m, "Horizon illusion", \.sky.v.horizonIllusion); f(m, "Stars", \.sky.v.stars, 0...2)
+        f(m, "Comets", \.sky.v.comets); f(m, "Ring", \.sky.v.ring)
+        f(m, "Ring radius", \.sky.v.ringRadius, 0.05...1)
+        Toggle("Second ring", isOn: m.bind(\.sky.secondaryRing, "Second Ring")); f(m, "Rainbow", \.sky.v.rainbow)
         f(m, "Rainbow radius", \.sky.v.rainbowRadius, 0.2...1.4)
     }
     @ViewBuilder static func air(_ m: Model) -> some View {
-        Choice("Mode", m.bind(\.sky.mode, "Sky Mode"), skyModes); Tint("Sky", m.bind(\.sky.v.skyColor, "Sky Colour"));
-        Tint("Horizon", m.bind(\.sky.v.horizonColor, "Horizon Colour")); Divider(); f(m, "Haze", \.sky.v.hazeAmount);
-        f(m, "Haze height", \.sky.v.hazeHeight, 0...100); f(m, "Sun tints haze", \.sky.v.hazeBlend);
-        Tint("Haze colour", m.bind(\.sky.v.hazeColor, "Haze Colour"));
-        Vec("Colour fade", m.bind(\.sky.v.colorPerspective, "Colour Perspective")); Divider();
-        f(m, "Fog", \.sky.v.fogAmount); f(m, "Fog height", \.sky.v.fogHeight, 0...100);
-        f(m, "Sun tints fog", \.sky.v.fogBlend); f(m, "Fog patches", \.sky.v.fogTurbulence);
-        Tint("Fog colour", m.bind(\.sky.v.fogColor, "Fog Colour")); Divider();
-        Toggle("Volumetric air (slow)", isOn: m.bind(\.sky.volumetricWorld, "Volumetric World"));
+        Choice("Mode", m.bind(\.sky.mode, "Sky Mode"), skyModes)
+        Tint("Sky color", m.bind(\.sky.v.skyColor, "Sky Color"))
+        Tint("Horizon color", m.bind(\.sky.v.horizonColor, "Horizon Color")); f(m, "Haze", \.sky.v.hazeAmount)
+        f(m, "Haze height", \.sky.v.hazeHeight, 0...100); f(m, "Sun tints haze", \.sky.v.hazeBlend)
+        Tint("Haze color", m.bind(\.sky.v.hazeColor, "Haze Color"))
+        Vec("Color fade", m.bind(\.sky.v.colorPerspective, "Color Fade")); f(m, "Fog", \.sky.v.fogAmount)
+        f(m, "Fog height", \.sky.v.fogHeight, 0...100); f(m, "Sun tints fog", \.sky.v.fogBlend)
+        f(m, "Fog patches", \.sky.v.fogTurbulence); Tint("Fog color", m.bind(\.sky.v.fogColor, "Fog Color"))
+        Toggle("Volumetric air (slow)", isOn: m.bind(\.sky.volumetricWorld, "Volumetric Air"))
         if m.shown.sky.volumetricWorld { f(m, "Air density", \.sky.v.volumetric) }
     }
     @ViewBuilder static func clouds(_ m: Model) -> some View {
-        Toggle("Stratus (high, streaked)", isOn: m.bind(\.sky.stratus, "Stratus"));
-        Tint("Stratus colour", m.bind(\.sky.v.stratusColor, "Stratus Colour"));
-        Toggle("Cumulus (low, puffy)", isOn: m.bind(\.sky.cumulus, "Cumulus"));
-        Tint("Cumulus colour", m.bind(\.sky.v.cumulusColor, "Cumulus Colour")); f(m, "Cover", \.sky.v.cloudCover);
-        f(m, "Height", \.sky.v.cloudHeight, 40...1500); f(m, "Frequency", \.sky.v.cloudFrequency, 0.05...6);
-        f(m, "Contrast", \.sky.v.cloudAmplitude); f(m, "Turbulence", \.sky.v.cloudTurbulence);
-        f(m, "Wind speed", \.sky.v.windSpeed, 0...50); f(m, "Shape over time", \.sky.v.cloudMorph, 0...20);
-        Toggle("Clouds move with camera", isOn: m.bind(\.sky.linkClouds, "Link Clouds"))
-        gel("Cumulus texture", m, \.sky.cumulusTexture); gel("Stratus texture", m, \.sky.stratusTexture)
+        Toggle("Stratus (high, streaked)", isOn: m.bind(\.sky.stratus, "Stratus"))
+        Tint("Stratus color", m.bind(\.sky.v.stratusColor, "Stratus Color"))
+        gel("Stratus texture", m, \.sky.stratusTexture)
+        Toggle("Cumulus (low, puffy)", isOn: m.bind(\.sky.cumulus, "Cumulus"))
+        Tint("Cumulus color", m.bind(\.sky.v.cumulusColor, "Cumulus Color"))
+        gel("Cumulus texture", m, \.sky.cumulusTexture); f(m, "Cover", \.sky.v.cloudCover)
+        f(m, "Height", \.sky.v.cloudHeight, 40...1500); f(m, "Frequency", \.sky.v.cloudFrequency, 0.05...6)
+        f(m, "Contrast", \.sky.v.cloudAmplitude); f(m, "Turbulence", \.sky.v.cloudTurbulence)
+        f(m, "Wind speed", \.sky.v.windSpeed, 0...50); f(m, "Shape over time", \.sky.v.cloudMorph, 0...20)
+        Toggle("Move with camera", isOn: m.bind(\.sky.linkClouds, "Link Clouds"))
     }
     static func gel(_ t: String, _ m: Model, _ k: WritableKeyPath<Scene, Texture?>) -> some View {
         Row(t) {
@@ -84,42 +82,6 @@ enum SkyTools {
         }
     }
 }
-struct SkyLab: View {
-    @ObservedObject var model: Model; @State private var tab = "Sun and Moon"
-    var preview: Scene { var s = model.shown; s.timeline = Timeline(); return s }
-    var body: some View {
-        SheetFrame(title: "Sky Lab", width: 940, height: 680, done: { model.lab = nil }) {
-            HStack(spacing: 0) {
-                VStack(alignment: .leading) {
-                    LivePreview(scene: preview).aspectRatio(
-                        CGFloat(model.scene.render.width) / CGFloat(max(1, model.scene.render.height)),
-                        contentMode: .fit);
-                    HStack {
-                        TextField("Name", text: model.bind(\.sky.name, "Sky Name")).textFieldStyle(.roundedBorder);
-                        Button("Add to Library") { Libraries.skies.add(model.shown.sky.name, model.shown.sky) };
-                        Button("Randomize") { model.edit("Randomize Sky") { SkyTools.randomize(&$0.sky) } };
-                        Button("Undo") { model.undo?.undo() }
-                    }; Divider().padding(.vertical, 4); ScrollView { SkyGrid(model: model).padding(3) }
-                }.padding()
-                VStack {
-                    Picker("Section", selection: $tab) {
-                        ForEach(["Sun and Moon", "Clouds", "Atmosphere"], id: \.self) { Text($0) }
-                    }.pickerStyle(.segmented).labelsHidden();
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 7) {
-                            switch tab {
-                            case "Clouds": SkyTools.clouds(model);
-                            case "Atmosphere": SkyTools.air(model);
-                            default: SkyTools.sun(model); Divider(); SkyTools.night(model)
-                            }
-                        }.padding(.trailing, 10)
-                    }
-                }.frame(width: 340).padding()
-            }
-        }
-    }
-}
-
 // MARK: materials
 struct TextureButton: View {
     @ObservedObject var model: Model; @Binding var texture: Texture; @State private var editing = false
@@ -133,80 +95,83 @@ struct TextureButton: View {
         ) { TextureLab(model: model, texture: $texture) }
     }
 }
-struct MaterialLab: View {
-    @ObservedObject var model: Model; @State private var m: Material; @State private var shape = Kind.sphere
-    init(model: Model) { self.model = model; _m = State(initialValue: model.primary?.material ?? Material()) }
+struct MaterialEditor: View {
+    @ObservedObject var model: Model; @Binding var m: Material; @State private var shape = Kind.sphere
     static let names = ["A", "B", "C", "D"]
     var textured: [Int] { m.slots.indices.filter { m.slots[$0] != nil } }
     var body: some View {
-        SheetFrame(
-            title: "Materials Lab", width: 1000, height: 700, cancel: { model.lab = nil },
-            done: {
-                model.setMaterial(m); model.lab = nil
-            }
-        ) {
-            HStack(alignment: .top, spacing: 0) {
-                VStack(alignment: .leading, spacing: 8) {
-                    LivePreview(scene: Stage.material(m, model.scene.pictures, kind: shape), samples: 24).aspectRatio(
-                        1, contentMode: .fit);
-                    Picker("Preview on", selection: $shape) {
-                        ForEach([Kind.sphere, .cube, .cylinder, .plane]) { Text($0.rawValue.capitalized).tag($0) }
-                    }; TextField("Name", text: $m.name).textFieldStyle(.roundedBorder)
-                    Picker("Kind", selection: $m.volume) {
-                        Text("Surface").tag(false); Text("Volume").tag(true)
-                    }.pickerStyle(.segmented); Choice("Shading", $m.mode, m.volume ? volumeModes : surfaceModes)
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Toggle("Receive shadows", isOn: $m.receiveShadows);
-                            Toggle("Cast shadows", isOn: $m.castShadows); Toggle("Self shadows", isOn: $m.selfShadows);
-                            Toggle("Additive", isOn: $m.additive); Toggle("Blur with distance", isOn: $m.distanceBlur);
-                            Toggle("Blend with altitude", isOn: $m.blendAltitude);
-                            Toggle("Blend with distance", isOn: $m.blendDistance);
-                            if m.volume { Num("Edge", $m.v.edge); Num("Quality", $m.v.quality) };
-                            Num("Fuzzy factor", $m.v.fuzzy, 0...4)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                LivePreview(scene: Stage.material(m, model.scene.pictures, kind: shape), samples: 24)
+                    .aspectRatio(1, contentMode: .fit).padding([.top, .horizontal], 20)
+                Fields {
+                    Section {
+                        Picker("Preview on", selection: $shape) {
+                            ForEach([Kind.sphere, .cube, .cylinder, .plane]) { Text($0.rawValue.capitalized).tag($0) }
+                        }
                     }
-                }.frame(width: 290).padding()
-                Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .top, spacing: 8) {
-                            ForEach(textured, id: \.self) { slot($0) };
-                            if let i = m.slots.firstIndex(where: { $0 == nil }) {
-                                Button("Add Texture", systemImage: "plus") {
-                                    m.slots[i] = TexSlot(Presets.textures[0].items[0])
-                                }.frame(maxWidth: .infinity, alignment: textured.isEmpty ? .leading : .center)
-                            }
-                        }
-                        Text(
-                            textured.isEmpty
-                                ? "Add a texture to let it drive the channels below."
-                                : "Each channel uses its value or colour unless a texture is chosen. Choose A and B to mix them by altitude, or A, B and C to mix A and B by the alpha of C."
-                        ).font(.caption).foregroundStyle(.secondary)
-                        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 5) {
-                            GridRow {
-                                Text("Channel"); Text("Value or colour");
-                                ForEach(textured, id: \.self) { Text(Self.names[$0]) }
-                            }.foregroundStyle(.secondary);
-                            Text("Colour").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
-                            ForEach(Channel.allCases.filter(\.isColor)) { row($0) };
-                            Text("Value").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
-                            ForEach(Channel.allCases.filter { !$0.isColor && (m.volume || $0 != .density) }) { row($0) }
-                        }
+                    Section {
+                        TextField("Name", text: $m.name)
+                        Picker("Kind", selection: $m.volume) {
+                            Text("Surface").tag(false); Text("Volume").tag(true)
+                        }.pickerStyle(.segmented)
+                        Choice("Shading", $m.mode, m.volume ? volumeModes : surfaceModes)
+                    }
+                    Section {
+                        Toggle("Receive shadows", isOn: $m.receiveShadows)
+                        Toggle("Cast shadows", isOn: $m.castShadows); Toggle("Self shadows", isOn: $m.selfShadows)
+                        Toggle("Additive", isOn: $m.additive); Toggle("Blur with distance", isOn: $m.distanceBlur)
+                        Toggle("Blend with altitude", isOn: $m.blendAltitude)
+                        Toggle("Blend with distance", isOn: $m.blendDistance)
+                        if m.volume { Num("Edge", $m.v.edge); Num("Quality", $m.v.quality) }
+                        Num("Fuzzy factor", $m.v.fuzzy, 0...4)
+                    }
+                    Section {
                         HStack {
-                            Button("Randomize Textures") {
-                                var r = SplitMix(.random(in: 0...(.max)));
-                                for i in 0..<2 { m.slots[i] = TexSlot(.random(&r)) };
-                                m.sources[Channel.diffuseColor.rawValue] = 1;
-                                m.sources[Channel.ambientColor.rawValue] = 1; m.sources[Channel.bump.rawValue] = 2;
-                                m.v.bump = .random(in: 0...1)
-                            }; Button("Add to Library") { Libraries.materials.add(m.name, m) };
+                            Button("Add to Library") { Libraries.materials.add(m.name, m) }
                             Button("Reset") { m = Material() }
                         }
-                    }.padding()
+                    }
                 }
+            }.frame(width: 300)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Button("Add Texture", systemImage: "plus") {
+                            if let i = m.slots.firstIndex(where: { $0 == nil }) {
+                                m.slots[i] = TexSlot(Presets.textures[0].items[0])
+                            }
+                        }.disabled(!m.slots.contains { $0 == nil })
+                        Button("Randomize Textures", systemImage: "dice", action: randomize)
+                            .help("Replaces textures A and B, and colors the material with them")
+                    }
+                    if !textured.isEmpty {
+                        HStack(alignment: .top, spacing: 12) { ForEach(textured, id: \.self) { slot($0) } }
+                    }
+                    Text(
+                        textured.isEmpty
+                            ? "Add a texture to let it drive the channels below."
+                            : "Each channel uses its value or color unless a texture is chosen. Choose A and B to mix them by altitude, or A, B and C to mix A and B by the alpha of C."
+                    ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                        GridRow {
+                            Text("Color").font(.headline); Text("");
+                            ForEach(textured, id: \.self) { Text(Self.names[$0]).foregroundStyle(.secondary) }
+                        }
+                        ForEach(Channel.allCases.filter(\.isColor)) { row($0) }
+                        Text("Value").font(.headline).padding(.top, 12)
+                        ForEach(Channel.allCases.filter { !$0.isColor && (m.volume || $0 != .density) }) { row($0) }
+                    }
+                }.padding(20)
             }
         }
+    }
+    private func randomize() {
+        var r = SplitMix(.random(in: 0...(.max))), n = m
+        for i in 0..<2 { n.slots[i] = TexSlot(.random(&r)) }
+        n.sources[Channel.diffuseColor.rawValue] = 1; n.sources[Channel.ambientColor.rawValue] = 1
+        n.sources[Channel.bump.rawValue] = 2; n.v.bump = .random(in: 0...1); m = n
     }
     @ViewBuilder func row(_ c: Channel) -> some View {
         GridRow {
@@ -228,7 +193,7 @@ struct MaterialLab: View {
                     } set: {
                         m.v[c] = $0
                     }, c.range
-                ).frame(width: 300)
+                ).frame(maxWidth: .infinity)
             }
             ForEach(textured, id: \.self) { i in
                 Toggle(
@@ -268,7 +233,7 @@ struct MaterialLab: View {
                     small("Turn", s(i, \.xf.rot, V3())); small("Move", s(i, \.xf.pos, V3()))
                     Menu("Options") {
                         Toggle("Symmetric tiling", isOn: s(i, \.symmetric, false));
-                        Toggle("Decal", isOn: s(i, \.decal, false)); Toggle("Centred", isOn: s(i, \.centered, false));
+                        Toggle("Decal", isOn: s(i, \.decal, false)); Toggle("Centered", isOn: s(i, \.centered, false));
                         Toggle("Alpha scale", isOn: s(i, \.alphaScale, false)); Divider();
                         Button("Remove Texture") { m.slots[i] = nil }
                     }
@@ -307,7 +272,7 @@ struct TextureLab: View {
     }
     var body: some View {
         SheetFrame(
-            title: "Deep Texture Editor", width: 1040, height: 700, cancel: { dismiss() },
+            title: "Texture Editor", width: 1040, height: 700, cancel: { dismiss() },
             done: {
                 texture = t; dismiss()
             }
@@ -377,22 +342,22 @@ struct TextureLab: View {
                 HStack {
                     Thumb("c" + Thumbs.key(c), 90) { Stage.texture(Texture("c", [c])) };
                     VStack(alignment: .leading) {
-                        Toggle("Colour", isOn: b(i, \.outColor)); Toggle("Alpha", isOn: b(i, \.outAlpha));
+                        Toggle("Color", isOn: b(i, \.outColor)); Toggle("Alpha", isOn: b(i, \.outAlpha));
                         Toggle("Bump", isOn: b(i, \.outBump));
                         if t.components.count > 1 { Button("Remove") { t.components.remove(at: i) } }
                     }
                 }
                 noise("Noise", b(i, \.noise)); Divider();
-                Text("Phase").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
+                Text("Phase").font(.headline);
                 Num("Amount", b(i, \.phaseAmount), 0...2); if c.phaseAmount > 0 { noise("Phase noise", b(i, \.phase)) };
                 Divider(); Choice("Filter", b(i, \.filter), filterNames);
                 if c.filter > 0 {
                     Num("A", b(i, \.a), -10...10); Num("B", b(i, \.b), -10...10); Num("C", b(i, \.c), -10...10)
                 }; Num("Bump height", b(i, \.bump), -4...4); Divider();
-                Choice("Colours", b(i, \.colorMode), colorModes);
+                Choice("Colors", b(i, \.colorMode), colorModes);
                 HStack {
                     ForEach(0..<min(3, c.colors.count), id: \.self) { k in
-                        Tint("", b(i, \.colors[k])).labelsHidden().accessibilityLabel("Colour \(k + 1)")
+                        Tint("", b(i, \.colors[k])).labelsHidden().accessibilityLabel("Color \(k + 1)")
                     }
                 }
             }
@@ -400,27 +365,36 @@ struct TextureLab: View {
     }
     @ViewBuilder func noise(_ n: String, _ v: Binding<Noise>) -> some View {
         Picker(n, selection: v.type) { ForEach(NoiseType.allCases) { Text($0.label).tag($0) } };
-        Choice("Mode", v.mode, noiseModes); Stepper("Octaves: \(v.wrappedValue.octaves)", value: v.octaves, in: 1...10);
+        Choice("Mode", v.mode, noiseModes); Count("Octaves", v.octaves, 1...10);
         Picker("Dimensions", selection: v.dims) { ForEach(1..<4) { Text("\($0)D").tag($0) } }.pickerStyle(.segmented);
         Vec("Frequency", v.freq); Vec("Angle", v.angle)
     }
 }
 
 // MARK: terrain
-struct TerrainLab: View {
-    @ObservedObject var model: Model; let id: UUID?, original: Terrain; @State private var t: Terrain;
-    @State private var past: [Terrain] = []; @Kept("brush.amount") private var amount: Float = 0.5;
+struct TerrainEditor: View {
+    @ObservedObject var model: Model; let id: UUID, t: Terrain
+    /// The land as it was when the editor opened.
+    @State private var original: Terrain; @Kept("brush.amount") private var amount: Float = 0.5;
     @Kept("brush.radius") private var radius: Float = 0.08; @Kept("brush.soft") private var soft: Float = 0.6;
     @Kept("brush.flow") private var flow: Float = 0.25; @Kept("brush.level") private var level: Float = 0.6;
     @AppStorage("brush.mode") private var mode = Terrain.PaintMode.raise;
-    @State private var curve: [Float] = [0, 0.25, 0.5, 0.75, 1]; @State private var colour = true;
-    @State private var stroke = false; @State private var picture: Terrain?; @State private var mix: Float = 0.5;
+    @State private var curve: [Float] = [0, 0.25, 0.5, 0.75, 1]; @State private var color = true;
+    @State private var picture: Terrain?; @State private var mix: Float = 0.5;
     @State private var blend = 0; @State private var error: String?
-    init(model: Model) {
-        self.model = model; let o = model.primary; id = o?.id; let q = o?.terrain ?? .make(.hills, n: 256, seed: 1);
-        original = q; _t = State(initialValue: q)
+    init(model: Model, id: UUID, t: Terrain) {
+        self.model = model; self.id = id; self.t = t; _original = State(initialValue: t)
     }
-    func act(_ f: (inout Terrain) -> Void) { past.append(t); if past.count > 40 { past.removeFirst() }; f(&t) }
+    func act(_ name: String, live: Bool = false, _ f: (inout Terrain) -> Void) {
+        var n = t; f(&n); model.edit(name, live: live) { $0[id]?.terrain = n }
+    }
+    func bind<T>(_ k: WritableKeyPath<Terrain, T>, _ name: String) -> Binding<T> {
+        Binding {
+            t[keyPath: k]
+        } set: { v in
+            act(name, live: true) { $0[keyPath: k] = v }
+        }
+    }
     var preview: Scene {
         var s = Scene(); var o = Object(.terrain, "t", model.primary?.xf ?? Xform(scale: V3(120, 36, 120)));
         o.xf.pos = .zero; o.xf.rot = V3(0, 0, 0); o.terrain = t.n > 512 ? t.resized(512) : t;
@@ -429,115 +403,120 @@ struct TerrainLab: View {
         s.camera.v.pos = V3(0.35, 0.5, -0.95) * r * 0.98; s.camera.look(at: V3(0, -0.02 * r, 0)); return s
     }
     var body: some View {
-        SheetFrame(
-            title: "Terrain Editor", width: 1140, height: 760, cancel: { model.lab = nil },
-            done: {
-                let v = t; model.edit("Edit Terrain") { s in if let id { s[id]?.terrain = v } }; model.lab = nil
-            }
-        ) {
-            HStack(alignment: .top, spacing: 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Section2("New Land") {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 10)], spacing: 12) {
-                                ForEach(LandForm.allCases) { f in
-                                    Button {
-                                        act { make(f, &$0) }
-                                    } label: {
-                                        Tile(f.rawValue, "land" + f.rawValue, 62) { Stage.land(f) }
-                                    }.buttonStyle(.plain)
-                                }
-                            }
+        HStack(spacing: 0) {
+            effects.frame(width: 340); Divider()
+            VStack(spacing: 12) {
+                HeightCanvas(
+                    t: t, color: color,
+                    paint: { p in
+                        model.holding = true
+                        act(mode == .unpaint ? "Restore Land" : "\(mode.rawValue) Land", live: true) {
+                            $0.paint(
+                                at: p, radius: radius, softness: soft, flow: flow, level: level, mode: mode,
+                                original: original.n == t.n ? original.h : nil)
                         }
-                        Num("Strength", $amount).padding(.top, 12)
-                            .help("How much the effects below change the land")
-                        ForEach(TerrainTool.sections, id: \.0) { n, l in
-                            Section2(n, open: n == "Generate" || n == "Shape") {
-                                LazyVGrid(
-                                    columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible())], spacing: 2
-                                ) {
-                                    ForEach(l) { k in
-                                        EffectButton(tool: k) {
-                                            act { $0.apply(k, amount: amount, seed: .random(in: 1...99999)) }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }.padding(.horizontal, Size.margin).padding(.bottom, Size.margin)
-                }.frame(width: 320); Divider()
-                VStack(spacing: 8) {
-                    HeightCanvas(t: $t, colour: colour) { p, began in
-                        if began { past.append(t); if past.count > 40 { past.removeFirst() } };
-                        t.paint(
-                            at: p, radius: radius, softness: soft, flow: flow, level: level, mode: mode,
-                            original: original.n == t.n ? original.h : nil)
-                    }.aspectRatio(1, contentMode: .fit)
-                    BrushPicker(mode: $mode).padding(.vertical, 4);
-                    HStack {
+                    }, end: { model.holding = false }
+                ).aspectRatio(1, contentMode: .fit).frame(maxHeight: .infinity)
+                BrushPicker(mode: $mode)
+                Grid(horizontalSpacing: 20, verticalSpacing: 8) {
+                    GridRow {
                         Num("Brush size", $radius, 0.005...0.5); Num("Softness", $soft)
-                    };
-                    HStack {
+                    }
+                    GridRow {
                         Num("Flow", $flow); Num("Level", $level)
                     }
-                }.padding(); Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        LivePreview(scene: preview, samples: 6).frame(height: 200);
-                        HStack {
-                            Button("Undo") { if let p = past.popLast() { t = p } }.disabled(past.isEmpty)
-                                .keyboardShortcut("z");
-                            Button("Restore") { act { $0 = original } }; Toggle("Altitude colours", isOn: $colour)
-                        }
-                        Picker(
-                            "Resolution",
-                            selection: Binding {
-                                t.n
-                            } set: { n in
-                                act { $0 = $0.resized(n) }
-                            }
-                        ) {
-                            ForEach(Array(Set([16, 32, 64, 128, 256, 512, 1024, 2048, t.n])).sorted(), id: \.self) {
-                                Text("\($0) × \($0)").tag($0)
-                            }
-                        }; Num("Clip below", $t.clipLow); Num("Clip above", $t.clipHigh);
-                        Toggle("Solid", isOn: $t.solid); Toggle("Mirrored lattice", isOn: $t.lattice)
-                        Text("Height filter").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
-                        CurveEditor(c: $curve, label: "Height filter").frame(height: 110);
-                        HStack {
-                            Button("Apply") {
-                                act { $0.filter((0...256).map { curveValue(curve, Float($0) / 256) }, blend: amount) }
-                            }; Button("Steps") { curve = [0, 0, 0.3, 0.3, 0.65, 0.65, 1, 1] };
-                            Button("Straight") { curve = [0, 0.25, 0.5, 0.75, 1] }
-                        }
-                        Text("Picture").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
-                        HStack {
-                            Button("Load…") {
-                                guard let u = Panels.open(Formats.heightIn).first else { return };
-                                do { picture = try Formats.readHeights(u, size: t.n) } catch {
-                                    self.error = error.localizedDescription
-                                }
-                            };
-                            if picture != nil {
-                                Choice(
-                                    "", $blend,
-                                    ["Mix", "Add", "Subtract", "Multiply", "Highest", "Lowest", "Difference"]
-                                ).labelsHidden()
-                            }
-                        };
-                        if picture != nil {
-                            Num("Strength", $mix);
-                            HStack {
-                                Button("Combine") { act(combine) };
-                                Button("Replace") { act { $0.h = picture!.resized($0.n).h } }
+                }.controlSize(.small)
+            }.padding(20).frame(minWidth: 340); Divider()
+            settings.frame(width: 320)
+        }
+    }
+    private var effects: some View {
+        Fields {
+            Section2("New Land") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 10)], spacing: 12) {
+                    ForEach(LandForm.allCases) { f in
+                        Button {
+                            act("New Land") { make(f, &$0) }
+                        } label: {
+                            Tile(f.rawValue, "land" + f.rawValue, 62) { Stage.land(f) }
+                        }.buttonStyle(.plain)
+                    }
+                }.padding(.vertical, 6)
+            }
+            Section { Num("Strength", $amount).help("How much the effects below change the land") }
+            ForEach(TerrainTool.sections, id: \.0) { n, l in
+                Section2(n, open: n == "Generate" || n == "Shape") {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible())], spacing: 2) {
+                        ForEach(l) { k in
+                            EffectButton(tool: k) {
+                                act(k.rawValue) { $0.apply(k, amount: amount, seed: .random(in: 1...99999)) }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+    private var settings: some View {
+        VStack(spacing: 0) {
+            LivePreview(scene: preview, samples: 6).frame(height: 190).padding([.top, .horizontal], 20)
+            Fields {
+                Section {
+                    Picker(
+                        "Resolution",
+                        selection: Binding {
+                            t.n
+                        } set: { n in
+                            act("Resolution") { $0 = $0.resized(n) }
+                        }
+                    ) {
+                        ForEach(Array(Set([16, 32, 64, 128, 256, 512, 1024, 2048, t.n])).sorted(), id: \.self) {
+                            Text("\($0) × \($0)").tag($0)
+                        }
+                    }
+                    Num("Clip below", bind(\.clipLow, "Clip Below")); Num("Clip above", bind(\.clipHigh, "Clip Above"))
+                    Toggle("Solid", isOn: bind(\.solid, "Solid"))
+                    Toggle("Mirrored lattice", isOn: bind(\.lattice, "Mirrored Lattice"))
+                    Toggle("Color by altitude", isOn: $color)
+                    Button("Revert to Original") { act("Revert Land") { $0 = original } }.disabled(t == original)
+                        .help("Brings back the land from when this window opened")
+                }
+                Section2("Height Filter") {
+                    CurveEditor(c: $curve, label: "Height filter").frame(height: 110).padding(.vertical, 6)
+                    HStack {
+                        Button("Apply") {
+                            act("Height Filter") {
+                                $0.filter((0...256).map { curveValue(curve, Float($0) / 256) }, blend: amount)
+                            }
+                        }; Spacer()
+                        Button("Linear") { curve = [0, 0.25, 0.5, 0.75, 1] }
+                        Button("Stepped") { curve = [0, 0, 0.3, 0.3, 0.65, 0.65, 1, 1] }
+                    }
+                }
+                Section2("Mix With Picture", open: false) {
+                    Button("Choose Picture…") {
+                        guard let u = Panels.open(Formats.heightIn).first else { return };
+                        do { picture = try Formats.readHeights(u, size: t.n) } catch {
+                            self.error = error.localizedDescription
+                        }
+                    }
+                    if picture != nil {
+                        Choice(
+                            "Mode", $blend, ["Mix", "Add", "Subtract", "Multiply", "Highest", "Lowest", "Difference"])
+                        Num("Strength", $mix)
                         HStack {
-                            Button("Export Heights…") { export(heights: true) };
-                            Button("Export Mesh…") { export(heights: false) }
-                        }; if let e = error { Text(e).foregroundStyle(.red) }
-                    }.padding()
-                }.frame(width: 320)
+                            Button("Combine") { act("Combine With Picture", combine) }
+                            Button("Replace") { act("Replace With Picture") { $0.h = picture!.resized($0.n).h } }
+                        }
+                    }
+                }
+                Section {
+                    HStack {
+                        Button("Export Heights…") { export(heights: true) }
+                        Button("Export Mesh…") { export(heights: false) }
+                    }
+                    if let e = error { Text(e).foregroundStyle(.red) }
+                }
             }
         }
     }
@@ -562,9 +541,13 @@ struct TerrainLab: View {
         }
     }
 }
-struct HeightCanvas: View {
-    @Binding var t: Terrain; let colour: Bool; let paint: (SIMD2<Float>, Bool) -> Void; @State private var on = false
-    static func image(_ t: Terrain, _ colour: Bool) -> CGImage? {
+/// The heights as a picture, drawn again only when they change.
+private struct HeightImage: View, Equatable {
+    let t: Terrain, color: Bool
+    var body: some View {
+        if let i = Self.image(t, color) { Image(decorative: i, scale: 1).resizable() }
+    }
+    static func image(_ t: Terrain, _ color: Bool) -> CGImage? {
         let n = min(t.n, 512), k = Float(t.n - 1) / Float(max(1, n - 1));
         var b = [UInt8](repeating: 255, count: n * n * 4);
         let stops = [
@@ -574,7 +557,7 @@ struct HeightCanvas: View {
         for y in 0..<n {
             for x in 0..<n {
                 let h = max(0, min(1, t.h[Int(Float(n - 1 - y) * k) * t.n + Int(Float(x) * k)])); var c = V3(h, h, h);
-                if colour {
+                if color {
                     let q = h * 5, i = min(4, Int(q)); c = simd_mix(stops[i], stops[i + 1], V3(repeating: q - Float(i)))
                 }; if h < t.clipLow || h > t.clipHigh { c *= 0.25 }; let o = (y * n + x) * 4;
                 for j in 0..<3 { b[o + j] = UInt8(c[j] * 255) }
@@ -588,124 +571,135 @@ struct HeightCanvas: View {
                 shouldInterpolate: true, intent: .defaultIntent)
         }
     }
+}
+struct HeightCanvas: View {
+    let t: Terrain, color: Bool, paint: (SIMD2<Float>) -> Void, end: () -> Void
     var body: some View {
         GeometryReader { g in
-            if let i = Self.image(t, colour) {
-                Image(decorative: i, scale: 1).resizable().gesture(
-                    DragGesture(minimumDistance: 0).onChanged { d in
-                        let p = SIMD2(Float(d.location.x / g.size.width), Float(1 - d.location.y / g.size.height));
-                        paint(simd_clamp(p, .zero, .one), !on); on = true
-                    }.onEnded { _ in on = false })
-            }
-        }.accessibilityLabel("Height map. Drag to paint.")
+            HeightImage(t: t, color: color).equatable().gesture(
+                DragGesture(minimumDistance: 0).onChanged { d in
+                    let p = SIMD2(Float(d.location.x / g.size.width), Float(1 - d.location.y / g.size.height));
+                    paint(simd_clamp(p, .zero, .one))
+                }.onEnded { _ in end() })
+        }.accessibilityElement().accessibilityLabel("Height map. Drag to paint.")
     }
 }
 
-// MARK: mesh, pictures, replicate, randomize, report
-struct MeshLab: View {
-    @ObservedObject var model: Model; @State private var m: Mesh; @State private var past: [Mesh] = [];
+// MARK: mesh, pictures, replicate, randomize
+struct MeshEditor: View {
+    @ObservedObject var model: Model; let o: Object, key: UUID, m: Mesh
     @State private var eps: Float = 0.001; @State private var turn: Float = 30
-    init(model: Model) {
-        self.model = model; _m = State(initialValue: model.primary?.mesh.flatMap { model.scene.meshes[$0] } ?? Mesh())
+    func act(_ name: String, _ f: (inout Mesh) -> Void) {
+        var n = m; f(&n); n.computeNormals(); model.edit(name) { $0.meshes[key] = n }
     }
-    func act(_ f: (inout Mesh) -> Void) { past.append(m); f(&m); m.computeNormals() }
     var preview: Scene {
-        var s = Scene(),
-            o = Object(.mesh, "m", Xform(rot: V3(0, turn, 0), scale: model.primary?.xf.scale ?? V3(20, 20, 20)))
-        ; let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!; s.meshes[id] = m; o.mesh = id;
-        o.material = model.primary?.material ?? Material(); s.objects = [o]; return Stage.object(s)
+        var s = Scene(), q = Object(.mesh, "m", Xform(rot: V3(0, turn, 0), scale: o.xf.scale)); s.meshes[key] = m;
+        q.mesh = key; q.material = o.material; s.objects = [q]; return Stage.object(s)
     }
     var body: some View {
-        SheetFrame(
-            title: "Mesh Editor", width: 820, height: 572, cancel: { model.lab = nil },
-            done: {
-                let v = m; model.edit("Edit Mesh") { s in if let k = model.primary?.mesh { s.meshes[k] = v } };
-                model.lab = nil
-            }
-        ) {
-            HStack(alignment: .top) {
-                VStack {
-                    LivePreview(scene: preview); Num("Turn", $turn, -180...180)
-                }.padding()
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("\(m.positions.count) points, \(m.triangles.count / 3) triangles");
-                    Num("Join distance", $eps, 0.0001...0.1, digits: 4);
-                    Button("Join Near Points") { act { $0.weld(eps) } }; Button("Relax") { act { $0.relax() } };
-                    Button("Subdivide") { act { $0.subdivide() } }.disabled(m.triangles.count > 6_000_000);
+        HStack(spacing: 0) {
+            VStack(spacing: 12) {
+                LivePreview(scene: preview); Num("Turn", $turn, -180...180).controlSize(.small)
+            }.padding(20)
+            Divider()
+            Fields {
+                Section {
+                    LabeledContent("Points", value: m.positions.count.formatted())
+                    LabeledContent("Triangles", value: (m.triangles.count / 3).formatted())
+                    Toggle(
+                        "Smooth shading",
+                        isOn: Binding {
+                            m.smooth
+                        } set: { on in
+                            act("Smooth Shading") { $0.smooth = on }
+                        })
+                }
+                Section("Shape") {
+                    Button("Subdivide") { act("Subdivide") { $0.subdivide() } }.disabled(tooBig)
+                    Button("Relax") { act("Relax") { $0.relax() } }
                     Button("Subdivide and Relax") {
-                        act {
+                        act("Subdivide and Relax") {
                             $0.subdivide(); $0.relax()
                         }
-                    }.disabled(m.triangles.count > 6_000_000);
-                    Button("Turn Faces Around") {
-                        act {
+                    }.disabled(tooBig)
+                    Button("Reverse Faces") {
+                        act("Reverse Faces") {
                             for i in stride(from: 0, to: $0.triangles.count, by: 3) { $0.triangles.swapAt(i, i + 1) }
-                        }
-                    }; Toggle("Smooth shading", isOn: $m.smooth);
-                    Button("Undo") { if let p = past.popLast() { m = p } }.disabled(past.isEmpty).keyboardShortcut("z");
-                    Spacer()
-                }.frame(width: 230).padding()
-            }
-        }
-    }
-}
-struct PictureLab: View {
-    @ObservedObject var model: Model
-    var body: some View {
-        SheetFrame(title: "Picture Library", width: 620, height: 460, done: { model.lab = nil }) {
-            VStack(alignment: .leading) {
-                Button("Add Pictures…") {
-                    let p = Panels.open(Files.pictures, many: true).compactMap(Files.picture);
-                    model.edit("Add Pictures") { $0.pictures += p }
-                };
-                if model.scene.pictures.isEmpty {
-                    ContentUnavailableView(
-                        "No Pictures", systemImage: "photo",
-                        description: Text("Pictures you add can be used in textures, lights and picture objects.")
-                    ).frame(maxWidth: .infinity)
-                }
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130))]) {
-                        ForEach(model.scene.pictures) { p in
-                            VStack {
-                                if let i = decodeImage(p.png) {
-                                    Image(decorative: i, scale: 1).resizable().aspectRatio(contentMode: .fit).frame(
-                                        height: 90)
-                                }; Text(p.name).lineLimit(1);
-                                HStack {
-                                    Button("Place") {
-                                        model.lab = nil; model.createPicture(p)
-                                    };
-                                    Button("Delete", role: .destructive) {
-                                        model.edit("Delete Picture") { $0.pictures.removeAll { $0.id == p.id } }
-                                    }
-                                }
-                            }
                         }
                     }
                 }
-            }.padding()
+                Section("Join") {
+                    Num("Distance", $eps, 0.0001...0.1, digits: 4)
+                    Button("Join Near Points") { act("Join Points") { $0.weld(eps) } }
+                }
+            }.frame(width: 300)
         }
     }
+    private var tooBig: Bool { m.triangles.count > 6_000_000 }
 }
-struct StepForm: View {
-    @Binding var x: Xform; var body: some View { Vec("Move", $x.pos); Vec("Rotate", $x.rot); Vec("Size ×", $x.scale) }
+struct PictureLibrary: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        if model.scene.pictures.isEmpty {
+            ContentUnavailableView {
+                Label("No Pictures", systemImage: "photo")
+            } description: {
+                Text("Pictures you add can be used in textures, lights and picture objects.")
+            } actions: {
+                Button("Add Pictures…", action: add)
+            }
+        } else {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 16)], spacing: 20) {
+                    ForEach(model.scene.pictures) { p in
+                        VStack(spacing: 6) {
+                            if let i = decodeImage(p.png) {
+                                Image(decorative: i, scale: 1).resizable().aspectRatio(contentMode: .fit).frame(
+                                    height: 90)
+                            }
+                            Text(p.name).lineLimit(1).truncationMode(.middle)
+                            HStack {
+                                Button("Place") { model.createPicture(p) }
+                                Button("Delete", role: .destructive) { delete(p) }
+                            }.controlSize(.small)
+                        }
+                    }
+                }.padding(20)
+            }.safeAreaInset(edge: .bottom) {
+                HStack {
+                    Button("Add Pictures…", action: add); Spacer()
+                }.padding(12).background(.bar)
+            }
+        }
+    }
+    private func add() {
+        let p = Panels.open(Files.pictures, many: true).compactMap(Files.picture);
+        model.edit("Add Pictures") { $0.pictures += p }
+    }
+    private func delete(_ p: Picture) { model.edit("Delete Picture") { $0.pictures.removeAll { $0.id == p.id } } }
 }
 struct ReplicateSheet: View {
     @ObservedObject var model: Model; @State private var n = 5;
     @State private var x = Xform(pos: V3(25, 0, 0), scale: V3(1, 1, 1))
     var body: some View {
         SheetFrame(
-            title: "Replicate", width: 400, height: 292, cancel: { model.lab = nil },
+            title: "Replicate", width: 420, confirm: "Replicate", cancel: { model.sheet = nil },
             done: {
-                model.duplicate(x, times: max(1, min(1000, n))); model.lab = nil
+                model.duplicate(x, times: n); model.sheet = nil
             }
         ) {
-            VStack(alignment: .leading) {
-                Row("Copies") {
-                    TextField("Copies", value: $n, format: .number).frame(width: 70).textFieldStyle(.roundedBorder)
-                }; StepForm(x: $x); Text("Each copy adds one more step.").font(.caption).foregroundStyle(.secondary)
-            }.padding()
+            Fields {
+                Section {
+                    Count("Copies", $n, 1...1000)
+                }
+                Section {
+                    Vec("Move", $x.pos); Vec("Rotate", $x.rot); Vec("Scale", $x.scale)
+                } header: {
+                    Text("Each Step")
+                } footer: {
+                    Text("Every copy adds one more step.")
+                }
+            }.scrollDisabled(true)
         }
     }
 }
@@ -714,44 +708,22 @@ struct RandomizeSheet: View {
     @State private var s: Float = 0.2
     var body: some View {
         SheetFrame(
-            title: "Randomize", width: 400, height: 240, cancel: { model.lab = nil },
+            title: "Randomize", width: 420, confirm: "Randomize", cancel: { model.sheet = nil },
             done: {
-                model.randomize(pos: p, rot: r, size: s); model.lab = nil
+                model.randomize(pos: p, rot: r, size: s); model.sheet = nil
             }
         ) {
-            VStack(alignment: .leading) {
-                Vec("Spread", $p); Vec("Rotate", $r); Num("Size change", $s)
-            }.padding()
-        }
-    }
-}
-struct SummarySheet: View {
-    @ObservedObject var model: Model
-    var body: some View {
-        let s = model.shown, kinds = Dictionary(grouping: s.objects, by: \.kind).mapValues(\.count);
-        return SheetFrame(title: "Scene Report", width: 420, height: 440, done: { model.lab = nil }) {
-            Form {
-                LabeledContent("Objects", value: "\(s.objects.count)");
-                ForEach(Kind.allCases.filter { kinds[$0] != nil }) {
-                    LabeledContent($0.rawValue.capitalized, value: "\(kinds[$0]!)")
-                };
-                LabeledContent(
-                    "Mesh triangles",
-                    value: s.objects.compactMap { $0.mesh.flatMap { s.meshes[$0] } }.reduce(0) {
-                        $0 + $1.triangles.count / 3
-                    }.formatted());
-                LabeledContent(
-                    "Terrain heights", value: s.objects.compactMap(\.terrain).reduce(0) { $0 + $1.h.count }.formatted());
-                LabeledContent("Pictures", value: "\(s.pictures.count)");
-                LabeledContent("Animation tracks", value: "\(s.timeline.tracks.count)");
-                LabeledContent("Animation keys", value: "\(s.timeline.tracks.reduce(0) { $0 + $1.keys.times.count })")
-            }.formStyle(.grouped)
+            Fields {
+                Section {
+                    Vec("Spread", $p); Vec("Rotate", $r); Num("Size change", $s)
+                }
+            }.scrollDisabled(true)
         }
     }
 }
 
 // MARK: motion
-struct MotionLab: View {
+struct MotionEditor: View {
     @ObservedObject var model: Model; @State private var track: UUID?;
     @State private var boards: [(Double, CGImage)] = []; @State private var frames = 12; @State private var drawing = 0
     var length: Double { max(0.01, model.scene.timeline.duration) }
@@ -759,150 +731,151 @@ struct MotionLab: View {
         "\(t.object.flatMap { model.scene[$0]?.name } ?? "Scene") · \(t.keys.kind.rawValue)"
     }
     var body: some View {
-        SheetFrame(title: "Motion Lab", width: 1060, height: 700, done: { model.lab = nil }) {
-            HStack(alignment: .top, spacing: 0) {
-                VStack(alignment: .leading) {
-                    TransportBar(model: model);
-                    List(selection: $track) {
-                        ForEach(model.scene.timeline.tracks) { t in
-                            HStack {
-                                Text(name(t)).lineLimit(1).frame(width: 190, alignment: .leading);
-                                GeometryReader { g in
-                                    ZStack {
-                                        Rectangle().fill(.quaternary).frame(height: 2);
-                                        ForEach(t.keys.times.indices, id: \.self) { k in
-                                            KeyMark(x: t.keys.times[k] / length * g.size.width) { x in
-                                                let to = max(0, min(length, x / g.size.width * length));
-                                                model.edit("Move Key") { s in
-                                                    if let i = s.timeline.tracks.firstIndex(where: { $0.id == t.id }) {
-                                                        s.timeline.tracks[i].keys.move(k, to: to)
-                                                    }
-                                                }
-                                            } delete: {
-                                                model.edit("Delete Key") { s in
-                                                    if let i = s.timeline.tracks.firstIndex(where: { $0.id == t.id }) {
-                                                        s.timeline.tracks[i].keys.remove(k);
-                                                        if s.timeline.tracks[i].keys.times.isEmpty {
-                                                            s.timeline.tracks.remove(at: i)
-                                                        }
-                                                    }
-                                                }
-                                            } go: {
-                                                model.setTime(t.keys.times[k])
-                                            }
-                                        };
-                                        Rectangle().fill(Color.accentColor).frame(width: 1).position(
-                                            x: model.time / length * g.size.width, y: g.size.height / 2)
-                                    }
-                                }.frame(height: 28)
-                            }.tag(t.id)
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                TransportBar(model: model, shortcut: false); Divider()
+                tracks.frame(minHeight: 140, maxHeight: .infinity); Divider()
+                storyboard.frame(height: 260)
+            }
+            Divider()
+            VStack(spacing: 0) {
+                LivePreview(
+                    scene: {
+                        var s = model.shown; s.timeline = Timeline(); return s
+                    }(), samples: model.playing ? 1 : 8
+                ).aspectRatio(
+                    CGFloat(model.scene.render.width) / CGFloat(max(1, model.scene.render.height)), contentMode: .fit
+                ).padding([.top, .horizontal], 20)
+                settings
+            }.frame(width: 320)
+        }
+    }
+    private var tracks: some View {
+        List(selection: $track) {
+            ForEach(model.scene.timeline.tracks) { t in
+                HStack {
+                    Text(name(t)).lineLimit(1).frame(width: 190, alignment: .leading)
+                    keys(of: t).frame(height: 28)
+                }.tag(t.id)
+            }
+        }.onDeleteCommand { if let t = track { delete(t) } }
+            .overlay {
+                if model.scene.timeline.tracks.isEmpty {
+                    ContentUnavailableView(
+                        "No Keys Yet", systemImage: "diamond",
+                        description: Text("Move the time, change something, then add a key."))
+                }
+            }
+    }
+    private func keys(of t: Track) -> some View {
+        GeometryReader { g in
+            ZStack {
+                Capsule().fill(.quaternary).frame(height: 2)
+                Rectangle().fill(Color.accentColor).frame(width: 1).position(
+                    x: model.time / length * g.size.width, y: g.size.height / 2)
+                ForEach(t.keys.times.indices, id: \.self) { k in
+                    KeyMark(name: name(t), time: t.keys.times[k], x: t.keys.times[k] / length * g.size.width) { x in
+                        let to = max(0, min(length, x / g.size.width * length))
+                        change(t.id, "Move Key") { $0.keys.move(k, to: to) }
+                    } delete: {
+                        if t.keys.times.count > 1 {
+                            change(t.id, "Delete Key") { $0.keys.remove(k) }
+                        } else {
+                            delete(t.id)
                         }
-                    }.overlay {
-                        if model.scene.timeline.tracks.isEmpty {
-                            ContentUnavailableView(
-                                "No Keys Yet", systemImage: "diamond",
-                                description: Text("Move the time, change something, then choose Add Key."))
+                    } go: {
+                        model.setTime(t.keys.times[k])
+                    }
+                }
+            }
+        }
+    }
+    private func change(_ id: UUID, _ name: String, live: Bool = false, _ f: (inout Track) -> Void) {
+        model.edit(name, live: live) { s in
+            if let i = s.timeline.tracks.firstIndex(where: { $0.id == id }) { f(&s.timeline.tracks[i]) }
+        }
+    }
+    private func delete(_ id: UUID) { model.edit("Delete Track") { $0.timeline.tracks.removeAll { $0.id == id } } }
+    private var storyboard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Storyboard").font(.headline); Spacer()
+                Count("Frames", $frames, 4...60, step: 4).fixedSize()
+                Button("Refresh", systemImage: "arrow.clockwise") { drawing += 1 }.labelStyle(.iconOnly)
+                    .help("Draw the storyboard again")
+            }.controlSize(.small)
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
+                    ForEach(boards.indices, id: \.self) { i in
+                        Button {
+                            model.setTime(boards[i].0)
+                        } label: {
+                            VStack(spacing: 4) {
+                                Image(decorative: boards[i].1, scale: 1).resizable().aspectRatio(contentMode: .fit)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                Text(String(format: "%.2f s", boards[i].0)).font(.caption).monospacedDigit()
+                            }
+                        }.buttonStyle(.plain).help("Go to this time")
+                    }
+                }
+            }
+        }.padding([.top, .horizontal], 20).task(id: "\(frames) \(drawing)") { await draw() }
+    }
+    private var settings: some View {
+        Fields {
+            if let t = model.scene.timeline.tracks.first(where: { $0.id == track }) {
+                Section(name(t)) {
+                    CurveEditor(
+                        c: Binding {
+                            model.scene.timeline.tracks.first { $0.id == t.id }?.curve ?? t.curve
+                        } set: { v in
+                            change(t.id, "Time Curve", live: true) { $0.curve = v }
+                        }, label: "Time curve"
+                    ).frame(height: 140).padding(.vertical, 6)
+                    HStack {
+                        Menu("Time Curve") {
+                            ForEach(timeCurves, id: \.0) { c in
+                                Button(c.0) { change(t.id, "Time Curve") { $0.curve = c.1 } }
+                            }
+                        }.fixedSize()
+                        Button("More Points") {
+                            change(t.id, "Time Curve") {
+                                let c = $0.curve, n = min(33, c.count * 2 - 1);
+                                $0.curve = (0..<n).map { curveValue(c, Float($0) / Float(n - 1)) }
+                            }
                         }
                     }
-                    HStack {
-                        Text("Storyboard").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
-                        Stepper("\(frames) frames", value: $frames, in: 4...60, step: 4);
-                        Button("Draw Again") { drawing += 1 }
-                    };
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104))]) {
-                            ForEach(boards.indices, id: \.self) { i in
-                                Button {
-                                    model.setTime(boards[i].0)
-                                } label: {
-                                    VStack(spacing: 4) {
-                                        Image(decorative: boards[i].1, scale: 1).resizable().aspectRatio(
-                                            contentMode: .fit
-                                        ).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous));
-                                        Text(String(format: "%.2f s", boards[i].0)).font(.caption2)
-                                    }
-                                }.buttonStyle(.plain)
-                            }
-                        }
-                    }.frame(height: 230)
-                }.padding().task(id: "\(frames) \(drawing)") { await draw() }; Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        LivePreview(
-                            scene: {
-                                var s = model.shown; s.timeline = Timeline(); return s
-                            }(), samples: model.playing ? 1 : 8
-                        ).aspectRatio(
-                            CGFloat(model.scene.render.width) / CGFloat(max(1, model.scene.render.height)),
-                            contentMode: .fit)
-                        if let i = model.scene.timeline.tracks.firstIndex(where: { $0.id == track }) {
-                            let t = model.scene.timeline.tracks[i];
-                            Text(name(t)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
-                            Text("Time curve").foregroundStyle(.secondary);
-                            CurveEditor(
-                                c: Binding {
-                                    model.scene.timeline.tracks.indices.contains(i)
-                                        ? model.scene.timeline.tracks[i].curve : t.curve
-                                } set: { v in
-                                    model.edit("Time Curve", live: true) { $0.timeline.tracks[i].curve = v }
-                                }, label: "Time curve"
-                            ).frame(height: 150);
-                            HStack {
-                                Menu("Curve") {
-                                    ForEach(timeCurves, id: \.0) { c in
-                                        Button(c.0) { model.edit("Time Curve") { $0.timeline.tracks[i].curve = c.1 } }
-                                    }
-                                };
-                                Button("More Points") {
-                                    model.edit("Time Curve") { s in
-                                        let c = s.timeline.tracks[i].curve, n = min(33, c.count * 2 - 1);
-                                        s.timeline.tracks[i].curve = (0..<n).map {
-                                            curveValue(c, Float($0) / Float(n - 1))
-                                        }
-                                    }
-                                }
-                            };
-                            HStack {
-                                Button("Twice as Slow") {
-                                    model.edit("Scale Time") { $0.timeline.tracks[i].keys.scale(2) }
-                                };
-                                Button("Twice as Fast") {
-                                    model.edit("Scale Time") { $0.timeline.tracks[i].keys.scale(0.5) }
-                                }
-                            };
-                            Button("Delete Track", role: .destructive) {
-                                model.edit("Delete Track") { $0.timeline.tracks.remove(at: i) }
-                            }
-                        } else {
-                            Text("Choose a track to shape its timing.").foregroundStyle(.secondary)
-                        }
-                        Divider(); Text("Add key at this time").foregroundStyle(.secondary);
+                    Row("Speed") {
                         HStack {
-                            ForEach([TrackKind.camera, .sky], id: \.self) { k in
-                                Button(k.rawValue) {
-                                    let t = model.time; model.edit("Add Key") { $0.key(k, nil, at: t) }
-                                }
-                            }
-                        };
-                        if let o = model.primary {
-                            Text(o.name);
-                            HStack {
-                                ForEach(
-                                    [TrackKind.transform, .material] + (o.kind == .light ? [.light] : [])
-                                        + (o.kind == .terrain ? [.terrain] : []), id: \.self
-                                ) { k in
-                                    Button(k.rawValue) {
-                                        let t = model.time; model.edit("Add Key") { $0.key(k, o.id, at: t) }
-                                    }
-                                }
-                            }
+                            Button("Half") { change(t.id, "Scale Time") { $0.keys.scale(2) } }
+                            Button("Double") { change(t.id, "Scale Time") { $0.keys.scale(0.5) } }
                         }
-                        Picker("Frames per second", selection: model.bind(\.timeline.fps, "Frame Rate")) {
-                            ForEach([10, 12, 15, 24, 25, 30, 50, 60], id: \.self) { Text("\($0)").tag($0) }
-                        }
-                    }.padding()
-                }.frame(width: 320)
+                    }
+                    Button("Delete Track", role: .destructive) { delete(t.id) }
+                }
+            } else {
+                Section { Text("Select a track to shape its timing.").foregroundStyle(.secondary) }
             }
+            Section {
+                Menu("Add Key") {
+                    key(.camera, nil); key(.sky, nil)
+                    if let o = model.primary {
+                        Section(o.name) {
+                            key(.transform, o.id); key(.material, o.id)
+                            if o.kind == .light { key(.light, o.id) }
+                            if o.kind == .terrain { key(.terrain, o.id) }
+                        }
+                    }
+                }.fixedSize()
+                Picker("Frames per second", selection: model.bind(\.timeline.fps, "Frame Rate")) {
+                    ForEach([10, 12, 15, 24, 25, 30, 50, 60], id: \.self) { Text("\($0)").tag($0) }
+                }
+            }
+        }
+    }
+    private func key(_ k: TrackKind, _ o: UUID?) -> some View {
+        Button(k.rawValue.capitalized) {
+            let t = model.time; model.edit("Add Key") { $0.key(k, o, at: t) }
         }
     }
     /// Draws the storyboard, and starts over when the number of frames changes.
@@ -918,16 +891,20 @@ struct MotionLab: View {
     }
 }
 struct KeyMark: View {
-    let x: CGFloat; let move: (CGFloat) -> Void, delete: () -> Void, go: () -> Void; @State private var d: CGFloat = 0
+    let name: String, time: Double, x: CGFloat; let move: (CGFloat) -> Void, delete: () -> Void, go: () -> Void
+    @State private var d: CGFloat = 0
     var body: some View {
         GeometryReader { g in
-            Rectangle().fill(.orange).frame(width: 9, height: 9).rotationEffect(.degrees(45)).position(
-                x: x + d, y: g.size.height / 2
-            ).gesture(
-                DragGesture(minimumDistance: 2).onChanged { d = $0.translation.width }.onEnded {
-                    let n = x + $0.translation.width; d = 0; move(n)
-                }
-            ).onTapGesture(perform: go).contextMenu { Button("Delete Key", role: .destructive, action: delete) }
+            Rectangle().fill(.orange).frame(width: 9, height: 9).rotationEffect(.degrees(45))
+                .frame(width: 20, height: 20).contentShape(Rectangle()).position(x: x + d, y: g.size.height / 2)
+                .gesture(
+                    DragGesture(minimumDistance: 2).onChanged { d = $0.translation.width }.onEnded {
+                        let n = x + $0.translation.width; d = 0; move(n)
+                    }
+                ).onTapGesture(perform: go).contextMenu { Button("Delete Key", role: .destructive, action: delete) }
+                .accessibilityElement().accessibilityLabel("\(name) key at \(String(format: "%.2f", time)) seconds")
+                .accessibilityAddTraits(.isButton).accessibilityAction(.default, go)
+                .accessibilityAction(named: "Delete", delete)
         }
     }
 }

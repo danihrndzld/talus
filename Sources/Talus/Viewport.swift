@@ -40,6 +40,15 @@ final class ViewportView: NSView {
         addSubview(overlay); setAccessibilityElement(true); setAccessibilityRole(.image);
         setAccessibilityLabel("Scene view")
     }
+    /// The menu bar works on the scene of the main window.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow(); NotificationCenter.default.removeObserver(self);
+        guard let w = window else { return }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(becameMain), name: NSWindow.didBecomeMainNotification, object: w);
+        if w.isMainWindow || Front.shared.model == nil { becameMain() }
+    }
+    @objc private func becameMain() { Front.shared.show(model) }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }; override var acceptsFirstResponder: Bool { true }
     override var wantsUpdateLayer: Bool { true }
@@ -83,9 +92,9 @@ final class ViewportView: NSView {
         }
         window?.invalidateCursorRects(for: self);
         if run.showing && run.image != nil && run.part == nil { live.stop(); last = nil; return }
-        guard r.width > 16, r.height > 16, !picture.isHidden,
-            model.lab == nil || model.lab == .sky || model.lab == .motion
-        else { live.stop(); last = nil; return }
+        guard r.width > 16, r.height > 16, !picture.isHidden, model.sheet == nil else {
+            live.stop(); last = nil; return
+        }
         var s = model.shown; if model.viewKind.isOrtho { s.sky.v.hazeAmount = 0; s.sky.v.fogAmount = 0 };
         if model.solo, !model.selection.isEmpty {
             let keep = model.selection.reduce(into: Set<UUID>()) {
@@ -622,8 +631,8 @@ final class ViewportView: NSView {
         }
         if let o = m.primary {
             n.addItem(.sectionHeader(title: m.selection.count > 1 ? "\(m.selection.count) Objects" : o.name));
-            add("Frame") { m.frame() }; if o.kind == .terrain { add("Edit Terrain…") { m.lab = .terrain } };
-            if o.kind == .mesh { add("Edit Mesh…") { m.lab = .mesh } }; add("Edit Material…") { m.lab = .material };
+            add("Frame") { m.frame() }; if o.kind == .terrain { add("Edit Terrain") { m.open(.terrain) } };
+            if o.kind == .mesh { add("Edit Mesh") { m.open(.mesh) } }; add("Edit Material") { m.open(.material) };
             n.addItem(.separator()); add("Drop to Ground") { m.toGround() }; add("Drop to Land") { m.toLand() };
             add("Duplicate") { m.duplicate(Xform(scale: V3(1, 1, 1)), times: 1) };
             if m.selection.count > 1 { add("Group") { m.group() } };
