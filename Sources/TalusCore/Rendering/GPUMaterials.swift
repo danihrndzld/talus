@@ -27,9 +27,8 @@ extension GPUScene {
         let i = UInt32(mat.count / Self.materialRows), v = m.v
         let textures = m.slots.map { $0.map { addTexture($0.texture) } ?? -1 }
         /// The slots that feed a channel and hold a texture.
-        func source(_ c: Channel) -> UInt32 {
-            (0..<4).reduce(0) { $0 | (m.sources[c.rawValue] >> $1 & 1 == 1 && textures[$1] >= 0 ? 1 << $1 : 0) }
-        }
+        let used = flags(m.slots[0] != nil, m.slots[1] != nil, m.slots[2] != nil, m.slots[3] != nil)
+        func source(_ c: Channel) -> UInt32 { UInt32(truncatingIfNeeded: m.sources[c.rawValue]) & used }
         mat.append(F4(v.diffusion, v.ambience, v.specularity, v.metallicity))
         mat.append(F4(v.bump, v.transparency, v.reflection, v.refraction))
         mat.append(F4(v.density, v.edge, v.fuzzy, v.quality))

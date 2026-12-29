@@ -94,7 +94,7 @@ scripts/build-app.sh
 open dist/Talus.app
 ```
 
-Run the tests with `swift test`. The render tests need a GPU. This command also checks the whole window, without showing it, and saves pictures of it:
+`swift test --filter UnitTests` runs the fast tests, and `swift test` runs all of them. The integration tests need a GPU. This command also checks the whole window, without showing it, and saves pictures of it:
 
 ```sh
 swift build && .build/debug/Talus --self-check /tmp/talus-check
@@ -104,7 +104,8 @@ swift build && .build/debug/Talus --self-check /tmp/talus-check
 |---|---|
 | `Sources/TalusCore` | Scene model, terrain, animation, file formats and the Metal ray tracer |
 | `Sources/Talus` | The app, written with SwiftUI and AppKit |
-| `Tests/TalusCoreTests` | Engine tests |
+| `Tests/Unit` | Engine tests that stay in memory |
+| `Tests/Integration` | Tests with real files and the GPU |
 
 ## Contributing
 

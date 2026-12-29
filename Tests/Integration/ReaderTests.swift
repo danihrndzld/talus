@@ -62,6 +62,10 @@ final class ReaderTests: XCTestCase {
         XCTAssertEqual(m.positions.count, 4)
         XCTAssertEqual(m.triangles.count, 6)
     }
+    func testRefusesAFileThatIsNotAMesh() {
+        XCTAssertThrowsError(try mesh("3ds", "junk"))
+        XCTAssertThrowsError(try mesh("doc", "junk"))
+    }
     func testRefusesHugeDXFIndices() {
         let p: [(Int, String)] = [(0, "POLYLINE"), (70, "16"), (71, "1e25"), (72, "1e25")]
         XCTAssertThrowsError(try mesh("dxf", dxf(p + [(0, "SEQEND")])))
@@ -172,7 +176,8 @@ final class ReaderTests: XCTestCase {
     func testHeightFilesKeepEveryStep() throws {
         let t = Terrain(n: 256, h: (0..<65536).map { Float($0) / 65535 })
         for ext in Formats.heightOut {
-            let url = try file(ext, Data()); try Formats.writeHeights(t, url)
+            let url = try file(ext, Data())
+            try Formats.writeHeights(t, url)
             let r = try Formats.readHeights(url, size: 256)
             let worst = zip(t.h, r.h).map { abs($0 - $1) }.max()!
             XCTAssertLessThan(worst, 0.4 / 65535, ext)
@@ -180,6 +185,20 @@ final class ReaderTests: XCTestCase {
     }
 
     // MARK: Export
+
+    func testEveryMeshFormatKeepsTheShape() throws {
+        var ring = Object(.torus)
+        ring.torusRadius = 0.4
+        let m = Mesh.primitive(ring, detail: 16)!
+        for ext in Formats.meshOut {
+            let url = try file(ext, Data())
+            try Formats.writeMesh(m, url)
+            let r = try Formats.readMesh(url)
+            XCTAssertEqual(r.triangles.count, m.triangles.count, ext)
+            let top = r.positions.reduce(V3(repeating: -9), simd_max)
+            XCTAssertLessThan(length(top - V3(0.5, 0.2, 0.5)), 1e-3, ext)
+        }
+    }
 
     func testExportJoinsWhatIsVisibleInWorldSpace() {
         var scene = Scene(), hidden = Object(.cube, "hidden"), light = Object(.light, "light")

@@ -12,23 +12,23 @@ public extension Terrain {
         original: [Float]? = nil
     ) {
         let s = self, size = Float(n - 1), R = max(1, radius * size), cx = p.x * size, cy = p.y * size
-        let before = original.flatMap { $0.count == h.count ? $0 : nil }
+        let before = original.flatMap { $0.count == h.count ? $0 : nil } ?? h
         for j in samples(around: cy, R) {
             for i in samples(around: cx, R) {
                 let dx = Float(i) - cx, dy = Float(j) - cy, d = sqrt(dx * dx + dy * dy) / R
                 guard d < 1 else { continue }
-                let w = flow * (d < 1 - softness ? 1 : (1 - d) / max(softness, 1e-3)), k = j * n + i, v = s.h[k]
+                let w = flow * (d < 1 - softness ? 1 : (1 - d) / max(softness, 1e-3)), k = j * n + i
                 let change: Float =
                     switch mode {
-                    case .raise: w * 0.06
-                    case .lower: -(w * 0.06)
-                    case .level: (level - v) * w
-                    case .smooth: (s.average(i, j) - v) * w
-                    case .noise: (hash01(i, j, Int(cx * 13 + cy)) - 0.5) * w * 0.08
-                    case .erode: (s.lowest(i, j) - v) * w * 0.7
-                    case .unpaint: before.map { ($0[k] - v) * w } ?? 0
+                    case .raise: 0.06
+                    case .lower: -0.06
+                    case .noise: (hash01(i, j, Int(cx * 13 + cy)) - 0.5) * 0.08
+                    case .level: level - s.h[k]
+                    case .smooth: s.average(i, j) - s.h[k]
+                    case .erode: (s.lowest(i, j) - s.h[k]) * 0.7
+                    case .unpaint: before[k] - s.h[k]
                     }
-                h[k] = max(0, min(1, v + change))
+                h[k] = max(0, min(1, s.h[k] + change * w))
             }
         }
     }

@@ -7,6 +7,8 @@ let package = Package(
     targets: [
         .target(name: "TalusCore", resources: [.copy("Resources/Talus.metal")]),
         .executableTarget(name: "Talus", dependencies: ["TalusCore"]),
-        .testTarget(name: "TalusCoreTests", dependencies: ["TalusCore"]),
+        // Unit tests stay in memory. Integration tests use the disk and the GPU.
+        .testTarget(name: "UnitTests", dependencies: ["TalusCore"], path: "Tests/Unit"),
+        .testTarget(name: "IntegrationTests", dependencies: ["TalusCore"], path: "Tests/Integration"),
     ]
 )

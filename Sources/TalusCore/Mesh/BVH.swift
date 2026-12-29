@@ -23,7 +23,7 @@ struct BVH {
         var todo = [(node: 0, range: 0..<lo.count, depth: 0)]
         while let (node, range, depth) = todo.popLast() {
             let (box, middles) = measure(range, lo, hi), size = middles.hi - middles.lo
-            let axis = size.x > size.y ? (size.x > size.z ? 0 : 2) : (size.y > size.z ? 1 : 2)
+            let axis = Self.longest(size)
             // the depth cap keeps both GPU traversal stacks (`st[48]` in Talus.metal) from overflowing
             if range.count <= leaf || (size[axis] <= 0 && range.count <= 32) || depth > 40 {
                 nodes[node] = (box.lo, box.hi, UInt32(range.lowerBound), UInt32(range.count))
@@ -40,6 +40,9 @@ struct BVH {
             todo.append((left, range.lowerBound..<middle, depth + 1))
             todo.append((left + 1, middle..<range.upperBound, depth + 1))
         }
+    }
+    private static func longest(_ size: V3) -> Int {
+        size.x > size.y ? (size.x > size.z ? 0 : 2) : (size.y > size.z ? 1 : 2)
     }
     /// The space that these boxes fill, and the space that their middles (times two) fill.
     private func measure(_ range: Range<Int>, _ lo: [V3], _ hi: [V3]) -> (Box, Box) {

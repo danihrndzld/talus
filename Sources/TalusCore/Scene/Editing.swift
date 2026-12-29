@@ -31,12 +31,12 @@ extension Scene {
         objects.removeAll { gone.contains($0.id) }
         timeline.tracks.removeAll { gone.holds($0.object) }
         for i in objects.indices {
-            objects[i].target = gone.holds(objects[i].target) ? nil : objects[i].target
-            objects[i].followPath = gone.holds(objects[i].followPath) ? nil : objects[i].followPath
+            gone.forget(&objects[i].target)
+            gone.forget(&objects[i].followPath)
         }
-        camera.target = gone.holds(camera.target) ? nil : camera.target
-        camera.parent = gone.holds(camera.parent) ? nil : camera.parent
-        camera.followPath = gone.holds(camera.followPath) ? nil : camera.followPath
+        gone.forget(&camera.target)
+        gone.forget(&camera.parent)
+        gone.forget(&camera.followPath)
         let used = Set(objects.compactMap(\.mesh))
         meshes = meshes.filter { used.contains($0.key) }
     }
@@ -75,6 +75,8 @@ extension Scene {
 }
 extension Set<UUID> {
     fileprivate func holds(_ id: UUID?) -> Bool { id.map(contains) ?? false }
+    /// Clears a link to one of these objects.
+    fileprivate func forget(_ link: inout UUID?) { if holds(link) { link = nil } }
 }
 extension Xform {
     fileprivate mutating func advance(by step: Xform, _ k: Float) {

@@ -170,6 +170,58 @@ final class LegacyFileTests: XCTestCase {
         XCTAssertEqual(s.camera.v.yaw, 90, accuracy: 0.01)
         XCTAssertEqual(s.camera.v.fov, 45, accuracy: 0.01)
     }
+    /// A material record comes before its object, and the colours of its texture come before the material.
+    private func fileWithMaterial(texture: Bool, _ more: (inout LegacyFile.Record) -> Void = { _ in }) -> Data {
+        var f = LegacyFile(isBig: true)
+        if texture {
+            f.add(size: 1588) {
+                $0.put(1, 0x10)
+                for (i, c) in [0xFF0000, 0x00FF00, 0x0000FF].enumerated() { $0.put(c, 0x248 + i * 4) }
+            }
+        }
+        f.add(size: 976) {
+            $0.put(1, 0x10)
+            $0.put(Data("Gold".utf8), 0x14)
+            $0.put(7, 0x134)
+            for (at, v) in [(0x138, 1.0), (0x13c, 0.5), (0x250, 0.75), (0x2f0, 9), (0x380, 1.5)] as [(Int, Float)] {
+                $0.put(Int(v.bitPattern), at)
+            }
+            more(&$0)
+        }
+        f.addObject("Cube 1")
+        f.addObject("Cube 2")
+        return f.data
+    }
+    func testAMaterialBelongsToTheNextObject() throws {
+        let o = try LegacyImport(fileWithMaterial(texture: false)).scene.objects
+        XCTAssertEqual(o.map(\.material.name), ["Gold", "Imported"])
+        XCTAssertEqual(o[0].material.v.diffuseColor, V3(1, 0.5, 0))
+        XCTAssertEqual(o[0].material.v.diffusion, 0.75)
+        XCTAssertEqual(o[0].material.v.reflection, 1, "a share cannot be more than all")
+        XCTAssertEqual(o[0].material.v.refraction, 1.5)
+        XCTAssertNil(o[0].material.slots[0])
+    }
+    func testImpossibleRefractionBecomesNone() throws {
+        let data = fileWithMaterial(texture: false) { $0.put(Int(Float(40).bitPattern), 0x380) }
+        XCTAssertEqual(try LegacyImport(data).scene.objects[0].material.v.refraction, 1)
+    }
+    func testATextureKeepsItsColours() throws {
+        let i = try LegacyImport(fileWithMaterial(texture: true)), m = i.scene.objects[0].material
+        XCTAssertEqual(m.slots[0]?.texture.components[0].colors, [V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)])
+        XCTAssertEqual(m.sources[Channel.diffuseColor.rawValue], 1)
+        XCTAssertEqual(m.sources[Channel.bump.rawValue], 0, "this material has no bump")
+        XCTAssertFalse(i.notes.isEmpty, "the user learns that the texture is not exact")
+    }
+    func testALibraryNameReplacesTheNameOfItsObject() throws {
+        var f = LegacyFile(isBig: true)
+        f.addObject("Cube 1")
+        f.add(size: 321) { $0.put(Data("Old Barn".utf8), 12) }
+        XCTAssertEqual(try LegacyImport(f.data).scene.objects.map(\.name), ["Old Barn"])
+    }
+    func testOtherFilesAreRefused() {
+        XCTAssertThrowsError(try LegacyImport(Data("CCmF".utf8)))
+        XCTAssertThrowsError(try LegacyImport(Data(count: 5000)))
+    }
     /// Any bytes at all may fail to import, but they must never stop the app.
     func testDamagedFilesNeverCrash() {
         var random = SplitMix(9)
