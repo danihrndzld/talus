@@ -2,12 +2,14 @@ import Compression
 import Foundation
 import simd
 
-/// Decompresses data from a file, and stops as soon as it grows past `limit` bytes.
-func inflate(_ d: Data, limit: Int) throws -> Data {
-    guard !d.isEmpty else { return d }
+/// How many bytes one file may still decompress to, shared by all its meshes and terrains.
+final class Budget { static let key = CodingUserInfoKey(rawValue: "budget")!; var left = 1 << 30 }
+/// Decompresses data from a file, and stops as soon as it grows past `limit` bytes or uses up the budget of the file.
+func inflate(_ d: Data, limit: Int = .max, _ budget: Budget?) throws -> Data {
+    guard !d.isEmpty else { return d }; let limit = min(limit, budget?.left ?? Budget().left)
     var at = d.startIndex, out = Data(); let f = try InputFilter<Data>(.decompress, using: .lzfse) { n in let e = min(at + n, d.endIndex); defer { at = e }; return at < e ? d[at..<e] : nil }
     while let part = try f.readData(ofLength: 1 << 16), !part.isEmpty { out.append(part); if out.count > limit { throw CocoaError(.fileReadTooLarge) } }
-    return out
+    budget?.left -= out.count; return out
 }
 
 public struct Mesh: Codable, Equatable {
@@ -15,13 +17,11 @@ public struct Mesh: Codable, Equatable {
     public init() {}
     enum CodingKeys: CodingKey { case p, n, u, t, smooth }
     static func pack(_ f: [Float]) -> Data { let d = f.withUnsafeBytes { Data($0) }; return (try? (d as NSData).compressed(using: .lzfse) as Data) ?? d }
-    /// shortcut: the limit is per array (44 million triangles), so a file with many meshes can still use a lot of memory; share one budget per scene if that matters.
-    static let maxBytes = 512 << 20
-    static func unpack(_ d: Data) throws -> [Float] { let r = try inflate(d, limit: maxBytes); return r.withUnsafeBytes { b in (0..<b.count / 4).map { b.loadUnaligned(fromByteOffset: $0 * 4, as: Float.self) } } }
+    static func unpack(_ d: Data, _ b: Budget?) throws -> [Float] { let r = try inflate(d, b); return r.withUnsafeBytes { b in (0..<b.count / 4).map { b.loadUnaligned(fromByteOffset: $0 * 4, as: Float.self) } } }
     public init(from d: Decoder) throws {
-        let c = try d.container(keyedBy: CodingKeys.self), p = try Self.unpack(c.decode(Data.self, forKey: .p)), n = try Self.unpack(c.decode(Data.self, forKey: .n)), u = try Self.unpack(c.decode(Data.self, forKey: .u))
+        let b = d.userInfo[Budget.key] as? Budget, c = try d.container(keyedBy: CodingKeys.self), p = try Self.unpack(c.decode(Data.self, forKey: .p), b), n = try Self.unpack(c.decode(Data.self, forKey: .n), b), u = try Self.unpack(c.decode(Data.self, forKey: .u), b)
         positions = stride(from: 0, to: p.count - p.count % 3, by: 3).map { V3(p[$0], p[$0 + 1], p[$0 + 2]) }; normals = stride(from: 0, to: n.count - n.count % 3, by: 3).map { V3(n[$0], n[$0 + 1], n[$0 + 2]) }; uvs = stride(from: 0, to: u.count - u.count % 2, by: 2).map { SIMD2(u[$0], u[$0 + 1]) }
-        triangles = try Self.unpack(c.decode(Data.self, forKey: .t)).map(\.bitPattern); smooth = try c.decode(Bool.self, forKey: .smooth)
+        triangles = try Self.unpack(c.decode(Data.self, forKey: .t), b).map(\.bitPattern); smooth = try c.decode(Bool.self, forKey: .smooth)
         guard positions.allSatisfy({ length($0).isFinite }), triangles.count % 3 == 0, triangles.allSatisfy({ Int($0) < positions.count }) else { throw DecodingError.dataCorruptedError(forKey: .t, in: c, debugDescription: "Mesh has missing or invalid vertices") }
     }
     public func encode(to e: Encoder) throws {

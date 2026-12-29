@@ -148,7 +148,7 @@ public struct Terrain: Codable, Equatable {
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self); n = try c.decode(Int.self, forKey: .n)
         guard (2...8192).contains(n) else { throw DecodingError.dataCorruptedError(forKey: .n, in: c, debugDescription: "Terrain size is out of range") }
-        let raw = try inflate(c.decode(Data.self, forKey: .data), limit: n * n * 2)
+        let raw = try inflate(c.decode(Data.self, forKey: .data), limit: n * n * 2, d.userInfo[Budget.key] as? Budget)
         guard raw.count == n * n * 2 else { throw DecodingError.dataCorruptedError(forKey: .data, in: c, debugDescription: "Height data does not match its size") }
         h = raw.withUnsafeBytes { b in (0..<raw.count / 2).map { Float(UInt16(littleEndian: b.loadUnaligned(fromByteOffset: $0 * 2, as: UInt16.self))) / 65535 } }
         clipLow = try c.decode(Float.self, forKey: .clipLow); clipHigh = try c.decode(Float.self, forKey: .clipHigh); solid = try c.decode(Bool.self, forKey: .solid); lattice = try c.decode(Bool.self, forKey: .lattice); smooth = try c.decode(Bool.self, forKey: .smooth)
@@ -208,10 +208,11 @@ public struct Scene: Codable, Equatable {
         objects = try c.decode([Object].self, forKey: .objects); meshes = try c.decode([UUID: Mesh].self, forKey: .meshes); pictures = try c.decode([Picture].self, forKey: .pictures); camera = try c.decode(Camera.self, forKey: .camera); sky = try c.decode(Sky.self, forKey: .sky); render = try c.decode(RenderSettings.self, forKey: .render); timeline = try c.decode(Timeline.self, forKey: .timeline)
         savedCameras = try c.decode([CameraValues?].self, forKey: .savedCameras); families = try c.decode([String].self, forKey: .families); untangle()
     }
-    /// Damaged files can hold parent loops, repeated IDs or endless nesting, and any of them would make `bounds` recurse forever.
+    /// Damaged files can hold parent loops, repeated IDs, missing parents or endless nesting. Any of them could make `bounds` recurse forever, some only after a merge.
     mutating func untangle() {
         var up: [UUID: UUID] = [:], known = Set<UUID>()
-        for i in objects.indices { if !known.insert(objects[i].id).inserted { objects[i].parent = nil } else { up[objects[i].id] = objects[i].parent } }
+        for i in objects.indices where !known.insert(objects[i].id).inserted { objects[i].id = UUID() }
+        for i in objects.indices { if let p = objects[i].parent, !known.contains(p) { objects[i].parent = nil }; up[objects[i].id] = objects[i].parent }
         for i in objects.indices { var seen = Set([objects[i].id]), p = objects[i].parent; while let q = p { if seen.count > 128 || !seen.insert(q).inserted { objects[i].parent = nil; up[objects[i].id] = nil; break }; p = up[q] } }
     }
     public static func starter() -> Scene { var s = Scene(); var g = Object(.plane, "Ground"); g.material = Presets.materials[0].items[0]; g.xf.scale = V3(1, 1, 1); s.objects = [g]; s.timeline.duration = 6; return s }
@@ -273,7 +274,9 @@ public struct Scene: Codable, Equatable {
         return last
     }
     public mutating func merge(_ o: Scene) { objects += o.objects.filter { index($0.id) == nil }; meshes.merge(o.meshes) { a, _ in a }; let have = Set(pictures.map(\.id)); pictures += o.pictures.filter { !have.contains($0.id) }; timeline.tracks += o.timeline.tracks.filter { t in t.object != nil && !timeline.tracks.contains { $0.id == t.id } } }
-    public static func load(_ d: Data) throws -> Scene { try JSONDecoder().decode(Scene.self, from: d) }
+    public static func load(_ d: Data) throws -> Scene { try decoder().decode(Scene.self, from: d) }
+    /// A decoder for one file that Talus did not necessarily write.
+    public static func decoder() -> JSONDecoder { let d = JSONDecoder(); d.userInfo[Budget.key] = Budget(); return d }
     public func data() throws -> Data { try JSONEncoder().encode(self) }
 }
 func pow(_ a: V3, _ b: V3) -> V3 { V3(Foundation.pow(a.x, b.x), Foundation.pow(a.y, b.y), Foundation.pow(a.z, b.z)) }

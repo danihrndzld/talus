@@ -70,13 +70,13 @@ final class Library<T: Codable>: ObservableObject {
     @Published private(set) var items: [Item] = []; private let url: URL; @Published var error: String? = nil
     init(_ file: String) { let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Talus"); url = d.appendingPathComponent(file + ".json"); read() }
     private func read() { guard let data = try? Data(contentsOf: url) else { return }
-        do { items = try JSONDecoder().decode([Item].self, from: data) } catch { let kept = url.deletingPathExtension().appendingPathExtension("damaged.json"); try? FileManager.default.removeItem(at: kept); try? FileManager.default.moveItem(at: url, to: kept); self.error = "The preset file could not be read. It was kept as \(kept.lastPathComponent)." } }
+        do { items = try Scene.decoder().decode([Item].self, from: data) } catch { let kept = url.deletingPathExtension().appendingPathExtension("damaged.json"); try? FileManager.default.removeItem(at: kept); try? FileManager.default.moveItem(at: url, to: kept); self.error = "The preset file could not be read. It was kept as \(kept.lastPathComponent)." } }
     private func save() { do { try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true); try JSONEncoder().encode(items).write(to: url, options: .atomic) } catch { self.error = "The preset could not be saved: \(error.localizedDescription)" } }
     func add(_ n: String, _ v: T, group: String = "My Presets") { items.append(Item(name: n, group: group, value: v)); save() }
     func add(_ l: [(String, T)], group: String) { items += l.map { Item(name: $0.0, group: group, value: $0.1) }; save() }
     func delete(_ i: UUID) { items.removeAll { $0.id == i }; save() }
     @MainActor func export() { guard let u = Panels.save("Presets", "json") else { return }; do { try JSONEncoder().encode(items).write(to: u) } catch { self.error = error.localizedDescription } }
-    func load(_ d: Data, group: String) throws { let n = try JSONDecoder().decode([Item].self, from: d); items += n.map { Item(name: $0.name, group: group, value: $0.value) }; save() }
+    func load(_ d: Data, group: String) throws { let n = try Scene.decoder().decode([Item].self, from: d); items += n.map { Item(name: $0.name, group: group, value: $0.value) }; save() }
     var groups: [String] { items.reduce(into: []) { if !$0.contains($1.group) { $0.append($1.group) } } }
 }
 enum Libraries { static let materials = Library<Material>("materials"), skies = Library<Sky>("skies"), textures = Library<Texture>("textures"), objects = Library<Scene>("objects") }

@@ -27,7 +27,7 @@ public final class GPUScene {
     final class Cache { var mesh: [UUID: (Mesh, BVH)] = [:], pyramid: [UUID: (Terrain, [Float])] = [:] }
 
     init(_ s: Scene, selection: Set<UUID>, cache: Cache) {
-        let w = s.worlds(); pictures = Array(s.pictures.prefix(64)); let picIndex = Dictionary(uniqueKeysWithValues: pictures.enumerated().map { ($1.id, $0) })
+        let w = s.worlds(); pictures = Array(s.pictures.prefix(64)); let picIndex = Dictionary(pictures.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         func matrix(_ x: Xform) -> [F4] { var x = x; x.scale = x.scale.replacing(with: 1e-3, where: abs(x.scale) .< 1e-3); return rows(float4x4(diagonal: F4(1 / x.scale, 1)) * float4x4(x.quat).transpose * { var t = matrix_identity_float4x4; t[3] = F4(-x.pos, 1); return t }()) }
         func addTexture(_ t: Texture) -> Int32 {
             let i = Int32(tex.count / 41); let pi = t.picture.flatMap { picIndex[$0] }; let comps = Array(t.components.prefix(3))

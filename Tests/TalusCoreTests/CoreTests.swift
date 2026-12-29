@@ -36,10 +36,12 @@ final class CoreTests: XCTestCase {
         XCTAssertGreaterThan(deepest, 25); XCTAssertLessThanOrEqual(deepest + 1, 48)
     }
     func testDamagedFilesAreRefusedOrRepaired() throws {
-        let zeros = try (Data(count: 40 << 20) as NSData).compressed(using: .lzfse) as Data; XCTAssertThrowsError(try inflate(zeros, limit: 1 << 20)); XCTAssertEqual(try inflate(zeros, limit: 40 << 20).count, 40 << 20)
+        let zeros = try (Data(count: 40 << 20) as NSData).compressed(using: .lzfse) as Data; XCTAssertThrowsError(try inflate(zeros, limit: 1 << 20, nil)); XCTAssertEqual(try inflate(zeros, limit: 40 << 20, nil).count, 40 << 20)
+        let shared = Budget(); shared.left = 60 << 20; _ = try inflate(zeros, shared); XCTAssertThrowsError(try inflate(zeros, shared), "one budget covers the whole file")
         var s = Scene(), a = Object(.group, "a"), b = Object(.group, "b"), c = Object(.group, "c"); a.parent = b.id; b.parent = a.id; c.parent = c.id; var twin = Object(.cube, "twin"); twin.id = a.id; twin.parent = b.id; s.objects = [a, b, c, twin]
         var last = Object(.group); s.objects.append(last); for _ in 0..<3000 { var o = Object(.group); o.parent = last.id; s.objects.append(o); last = o }
-        let r = try Scene.load(s.data()), w = r.worlds(); for o in r.objects.prefix(5) { _ = r.bounds(o, w) }; XCTAssertEqual(r.objects.count, s.objects.count); XCTAssertNil(r.objects[0].parent); XCTAssertEqual(r.objects[1].parent, a.id, "only the link that closes the loop is cut")
+        let r = try Scene.load(s.data()), w = r.worlds(); for o in r.objects.prefix(5) { _ = r.bounds(o, w) }; XCTAssertEqual(r.objects.count, s.objects.count); XCTAssertEqual(Set(r.objects.map(\.id)).count, r.objects.count); XCTAssertNil(r.objects[0].parent); XCTAssertEqual(r.objects[1].parent, a.id, "only the link that closes the loop is cut")
+        a.parent = b.id; b.parent = a.id; s = Scene(); s.objects = [a]; var one = try Scene.load(s.data()); s.objects = [b]; try one.merge(Scene.load(s.data())); _ = one.bounds(one.objects[0], one.worlds()); XCTAssertNil(one.objects[0].parent)
         var m = Mesh.primitive(Object(.cube))!; m.positions[0].x = .nan; let id = UUID(); s = Scene(); s.meshes[id] = m; XCTAssertThrowsError(try Scene.load(s.data()))
     }
     func testMeshFormatsRoundTrip() throws {
