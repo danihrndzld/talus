@@ -46,6 +46,13 @@ final class EditingTests: XCTestCase {
         sut.group([turned.id, a.id])
         XCTAssertEqual(sut[a.id]?.parent, turned.id)
     }
+    func testGroupsAreNumberedInOrder() {
+        let a = ball("a"), b = ball("b")
+        var sut = scene(a, b)
+        sut.group([a.id])
+        sut.group([b.id])
+        XCTAssertEqual(sut.objects.map(\.name), ["a", "b", "Group 1", "Group 2"])
+    }
     func testGroupingNothingMakesNoGroup() {
         var sut = scene(ball("a"))
         XCTAssertNil(sut.group([]))
@@ -93,6 +100,12 @@ final class EditingTests: XCTestCase {
         XCTAssertNil(sut[a.id]?.parent)
         assertNear(place(a, sut), V3(7, 0, 0))
     }
+    func testDeletingAnObjectLeavesOtherGroupsTogether() {
+        let a = ball("a", in: turned), b = ball("b")
+        var sut = scene(turned, a, b)
+        sut.delete([b.id])
+        XCTAssertEqual(sut[a.id]?.parent, turned.id)
+    }
     func testDeletingAnObjectClearsEveryLinkToIt() {
         let gone = ball("gone")
         var a = ball("a"), sut = scene(gone)
@@ -129,6 +142,12 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual(sut.objects.map(\.xf.pos.x), [1, 11, 21])
         XCTAssertEqual(sut.objects.map(\.xf.rot.y), [0, 5, 10])
         XCTAssertEqual(sut.objects.map(\.xf.scale.x), [2, 4, 8])
+    }
+    func testACopyWithoutAStepIsTheSameSizeInTheSamePlace() {
+        let a = ball("a", V3(1, 0, 0))
+        var sut = scene(a)
+        sut.copy([a])
+        XCTAssertEqual(sut.objects.map(\.xf), [a.xf, a.xf])
     }
     func testACopiedGroupKeepsItsOwnLinksInside() {
         var a = ball("a", in: turned)
