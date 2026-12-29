@@ -1,4 +1,5 @@
 import XCTest
+import simd
 
 @testable import TalusCore
 
@@ -24,6 +25,22 @@ final class TerrainMeshTests: XCTestCase {
     func testFlatLandNeedsFewTriangles() {
         let m = Terrain.flat(33).mesh(grid: 33, error: 0.01)
         XCTAssertEqual(m.triangles.count, 4 * 64 * 3, "four patches of 16 cells, each with 64 border vertices")
+    }
+    /// Land as high as x times z, which one patch can follow exactly.
+    private var twisted: Terrain {
+        Terrain(n: 33, h: (0..<33 * 33).map { Float($0 % 33) / 32 * Float($0 / 33) / 32 })
+    }
+    func testEvenSlopesNeedFewTriangles() {
+        XCTAssertEqual(twisted.mesh(grid: 33, error: 0.01).triangles.count, 4 * 64 * 3)
+    }
+    func testPatchesCoverTheWholeSquareOnce() {
+        let m = twisted.mesh(grid: 33, error: 0.01)
+        let areas = stride(from: 0, to: m.triangles.count, by: 3).map { t -> Float in
+            let p = (0..<3).map { m.positions[Int(m.triangles[t + $0])] }
+            return cross(p[1] - p[0], p[2] - p[0]).y / 2
+        }
+        XCTAssertGreaterThan(areas.min()!, 0, "every triangle faces up")
+        XCTAssertEqual(areas.reduce(0, +), 1, accuracy: 1e-4)
     }
     func testPatchesOfDifferentSizeLeaveNoCracks() {
         let m = Terrain.make(.mesas, n: 65, seed: 5).mesh(grid: 65, error: 0.02)

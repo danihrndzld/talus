@@ -24,6 +24,18 @@ final class BrushTests: XCTestCase {
     func testErodeMovesTowardsTheLowestNeighbour() {
         XCTAssertEqual(dab(.erode, on: peak)[12], 0.62, accuracy: 1e-5)
     }
+    func testSmoothUsesTheFourSides() {
+        var h = [Float](repeating: 0.5, count: 25)
+        (h[7], h[11], h[13], h[17]) = (0.1, 0.2, 0.3, 0.6)
+        XCTAssertEqual(dab(.smooth, on: h)[12], 0.3, accuracy: 1e-5)
+    }
+    func testErodeFindsTheLowestGroundOnEverySide() {
+        for side in [7, 11, 13, 17] {
+            var h = [Float](repeating: 0.5, count: 25)
+            h[side] = 0.1
+            XCTAssertEqual(dab(.erode, on: h)[12], 0.22, accuracy: 1e-5, "sample \(side)")
+        }
+    }
     func testNoiseChangesTheGroundALittle() {
         let new = dab(.noise)[12]
         XCTAssertNotEqual(new, 0.5)

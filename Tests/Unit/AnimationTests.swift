@@ -100,6 +100,17 @@ final class AnimationTests: XCTestCase {
             XCTAssertEqual(sut.at(2.5)[id]!.xf.pos.x, x, accuracy: 1e-3, loop.label)
         }
     }
+    func testLoopsStartAgainAtTheirFirstKey() {
+        let expected: [(LoopMode, Float)] = [(.once, 8), (.repeat, 6), (.pendulum, 2)]
+        for (loop, x) in expected {
+            let (sut, id) = moving([(1, 0), (3, 8)], loop: loop)
+            XCTAssertEqual(sut.at(4.5)[id]!.xf.pos.x, x, accuracy: 1e-3, loop.label)
+        }
+    }
+    func testAPendulumGoesForwardAgainInItsThirdTurn() {
+        let (sut, id) = moving([(1, 0), (3, 8)], loop: .pendulum)
+        XCTAssertEqual(sut.at(5.5)[id]!.xf.pos.x, 2, accuracy: 1e-3)
+    }
     func testACircularLoopIsSmoothWhereItCloses() {
         let (closed, id) = moving([(0, 0), (1, 8), (2, 0)], loop: .circular)
         // the values around the first half are 8, 0, 8, 0, so it is steeper than an open curve
@@ -144,6 +155,41 @@ final class AnimationTests: XCTestCase {
         let now = sut.at(1)
         assertNear(now.camera.v.pos, V3(5, 0, 0))
         XCTAssertEqual(now.sky.v.altitude, 5, accuracy: 1e-4)
+    }
+    func testOnlyTheCameraAndTheSkyMoveAlongACurve() {
+        var sut = Scene(), lamp = Object(.light)
+        lamp.light = Light()
+        sut.objects = [lamp]
+        for (t, v) in [(0.0, Float(0)), (1, 8), (2, 0)] {
+            sut.camera.v.pos = V3(v, 0, 0)
+            sut.sky.v.altitude = v
+            sut[lamp.id]!.material.v.reflection = v
+            sut[lamp.id]!.light!.v.intensity = v
+            for kind in [TrackKind.camera, .sky] { sut.key(kind, nil, at: t) }
+            for kind in [TrackKind.material, .light] { sut.key(kind, lamp.id, at: t) }
+        }
+        let now = sut.at(0.5), o = now[lamp.id]!
+        assertNear([now.camera.v.pos.x, now.sky.v.altitude], [4.5, 4.5])
+        assertNear([o.material.v.reflection, o.light!.v.intensity], [4, 4])
+    }
+    /// Land with transform keys that clip it at 0 and then at 0.4.
+    private var clippedLand: (Scene, UUID) {
+        var s = Scene(), land = Object(.terrain)
+        land.terrain = .flat(2)
+        s.objects = [land]
+        s.key(.transform, land.id, at: 0)
+        s[land.id]!.terrain!.clipLow = 0.4
+        s.key(.transform, land.id, at: 2)
+        return (s, land.id)
+    }
+    func testTransformKeysMoveTheClippingOfLand() {
+        let (sut, id) = clippedLand
+        XCTAssertEqual(sut.at(1)[id]!.terrain!.clipLow, 0.2, accuracy: 1e-5)
+    }
+    func testTerrainKeysDecideTheClippingWhenThereAreAny() {
+        var (sut, id) = clippedLand
+        sut.key(.terrain, id, at: 0)
+        XCTAssertEqual(sut.at(1)[id]!.terrain!.clipLow, 0.4, accuracy: 1e-5)
     }
     func testLandChangesBetweenTerrainsOfDifferentSize() {
         var sut = Scene(), land = Object(.terrain)

@@ -69,6 +69,16 @@ final class MeshTests: XCTestCase {
         sut.weld()
         XCTAssertEqual(sut.uvs, sut.positions.map { SIMD2($0.x, $0.y) })
     }
+    func testWeldKeepsVerticesThatDifferOnOneAxis() {
+        for axis in 0..<3 {
+            var sut = Mesh()
+            sut.positions = [.zero, .zero, .zero]
+            sut.positions[1][axis] = 0.5
+            sut.triangles = [0, 1, 2]
+            sut.weld()
+            XCTAssertEqual(sut.triangles, [0, 1, 0], "axis \(axis)")
+        }
+    }
     func testRelaxMovesACornerTowardsItsNeighbours() {
         var sut = twoTriangles
         sut.triangles = [0, 1, 2]
@@ -84,6 +94,23 @@ final class MeshTests: XCTestCase {
         XCTAssertEqual(sut.positions.count, 6 + 2 * 3)
         let area = corners(sut).reduce(Float(0)) { $0 + length(cross($1[1] - $1[0], $1[2] - $1[0])) / 2 }
         XCTAssertEqual(area, 1, accuracy: 1e-5)
+    }
+    func testSubdividePutsTextureCoordinatesHalfWay() {
+        var sut = twoTriangles
+        sut.uvs = sut.positions.map { SIMD2($0.x, $0.y) }
+        sut.subdivide()
+        XCTAssertEqual(sut.uvs, sut.positions.map { SIMD2($0.x, $0.y) })
+    }
+    func testAddingAMeshKeepsItsTextureCoordinates() {
+        var sut = Mesh(), other = twoTriangles
+        other.uvs = other.positions.map { SIMD2($0.x, $0.y) }
+        sut.add(other)
+        XCTAssertEqual(sut.uvs, other.uvs)
+    }
+    func testAMeshWithoutTextureCoordinatesGetsZeros() {
+        var sut = Mesh()
+        sut.add(twoTriangles)
+        XCTAssertEqual(sut.uvs, [SIMD2<Float>](repeating: .zero, count: 6))
     }
     func testUnitBoxReturnsTheOldPlaceAndSize() {
         var sut = Mesh()
@@ -121,6 +148,12 @@ final class BVHTests: XCTestCase {
         let sut = BVH(lo: p, hi: p, leaf: 3)
         XCTAssertEqual(sut.nodes.map(\.count), [0, 3, 2])
         XCTAssertEqual(sut.nodes[1].hi.x, 2)
+    }
+    /// Cutting after the fourth box costs 9 × 4 + 5 × 2 = 46. Every other cut costs more.
+    func testTheCutLeavesTheLeastSurfaceToTest() {
+        let lo = [Float(0), 1, 2, 3, 10, 11].map { V3($0, 0, 0) }
+        let sut = BVH(lo: lo, hi: lo.map { $0 + V3(1, 1, 1) })
+        XCTAssertEqual(sut.nodes.map(\.count), [0, 4, 2])
     }
     /// Both GPU stacks hold 48 entries, and a walk needs one more than the depth of the tree.
     func testTheDeepestTreeFitsTheGPUStack() {
