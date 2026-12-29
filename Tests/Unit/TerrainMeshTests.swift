@@ -33,14 +33,18 @@ final class TerrainMeshTests: XCTestCase {
     func testEvenSlopesNeedFewTriangles() {
         XCTAssertEqual(twisted.mesh(grid: 33, error: 0.01).triangles.count, 4 * 64 * 3)
     }
-    func testPatchesCoverTheWholeSquareOnce() {
-        let m = twisted.mesh(grid: 33, error: 0.01)
+    func testPatchesCoverTheWholeSquareOnce() { assertCoversTheSquare(twisted.mesh(grid: 33, error: 0.01)) }
+    func testPatchesThatDoNotFitTheGridStillEndAtItsEdge() {
+        assertCoversTheSquare(twisted.mesh(grid: 22, error: 0.01))
+        assertCoversTheSquare(twisted.mesh(grid: 22))
+    }
+    private func assertCoversTheSquare(_ m: Mesh, line: UInt = #line) {
         let areas = stride(from: 0, to: m.triangles.count, by: 3).map { t -> Float in
             let p = (0..<3).map { m.positions[Int(m.triangles[t + $0])] }
             return cross(p[1] - p[0], p[2] - p[0]).y / 2
         }
-        XCTAssertGreaterThan(areas.min()!, 0, "every triangle faces up")
-        XCTAssertEqual(areas.reduce(0, +), 1, accuracy: 1e-4)
+        XCTAssertGreaterThan(areas.min()!, 0, "every triangle faces up", line: line)
+        XCTAssertEqual(areas.reduce(0, +), 1, accuracy: 1e-4, line: line)
     }
     func testPatchesOfDifferentSizeLeaveNoCracks() {
         let m = Terrain.make(.mesas, n: 65, seed: 5).mesh(grid: 65, error: 0.02)
