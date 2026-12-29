@@ -66,19 +66,20 @@ enum SkyTools {
         gel("Cumulus texture", m, \.sky.cumulusTexture); gel("Stratus texture", m, \.sky.stratusTexture)
     }
     static func gel(_ t: String, _ m: Model, _ k: WritableKeyPath<Scene, Texture?>) -> some View {
-        HStack {
-            Text(t); Spacer();
-            if let q = m.shown[keyPath: k] {
-                TextureButton(
-                    model: m,
-                    texture: Binding {
-                        q
-                    } set: { n in
-                        m.edit(t, live: true) { $0[keyPath: k] = n }
-                    });
-                Button("Default") { m.edit(t) { $0[keyPath: k] = nil } }
-            } else {
-                Button("Use Texture") { m.edit(t) { $0[keyPath: k] = Presets.textures.last!.items[0] } }
+        Row(t) {
+            HStack {
+                if let q = m.shown[keyPath: k] {
+                    TextureButton(
+                        model: m,
+                        texture: Binding {
+                            q
+                        } set: { n in
+                            m.edit(t, live: true) { $0[keyPath: k] = n }
+                        });
+                    Button("Default") { m.edit(t) { $0[keyPath: k] = nil } }
+                } else {
+                    Button("Use Texture") { m.edit(t) { $0[keyPath: k] = Presets.textures.last!.items[0] } }
+                }
             }
         }
     }
@@ -87,7 +88,7 @@ struct SkyLab: View {
     @ObservedObject var model: Model; @State private var tab = "Sun and Moon"
     var preview: Scene { var s = model.shown; s.timeline = Timeline(); return s }
     var body: some View {
-        SheetFrame(title: "Sky Lab", width: 900, height: 620, done: { model.lab = nil }) {
+        SheetFrame(title: "Sky Lab", width: 940, height: 680, done: { model.lab = nil }) {
             HStack(spacing: 0) {
                 VStack(alignment: .leading) {
                     LivePreview(scene: preview).aspectRatio(
@@ -176,8 +177,10 @@ struct MaterialLab: View {
                             GridRow {
                                 Text("Channel"); Text("Value or colour");
                                 ForEach(0..<4, id: \.self) { Text(Self.names[$0]) }
-                            }.foregroundStyle(.secondary); Text("Colour").font(.headline);
-                            ForEach(Channel.allCases.filter(\.isColor)) { row($0) }; Text("Value").font(.headline);
+                            }.foregroundStyle(.secondary);
+                            Text("Colour").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
+                            ForEach(Channel.allCases.filter(\.isColor)) { row($0) };
+                            Text("Value").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
                             ForEach(Channel.allCases.filter { !$0.isColor && (m.volume || $0 != .density) }) { row($0) }
                         }
                         HStack {
@@ -264,7 +267,7 @@ struct MaterialLab: View {
                 Button("Add Texture") { m.slots[i] = TexSlot(Presets.textures[0].items[0]) }.frame(
                     maxWidth: .infinity, minHeight: 100)
             }
-        }.controlSize(.small).frame(maxWidth: .infinity)
+        }.frame(maxWidth: .infinity)
     }
     func small(_ t: String, _ b: Binding<V3>) -> some View {
         HStack(spacing: 2) {
@@ -372,7 +375,8 @@ struct TextureLab: View {
                         if t.components.count > 1 { Button("Remove") { t.components.remove(at: i) } }
                     }
                 }
-                noise("Noise", b(i, \.noise)); Divider(); Text("Phase").font(.headline);
+                noise("Noise", b(i, \.noise)); Divider();
+                Text("Phase").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
                 Num("Amount", b(i, \.phaseAmount), 0...2); if c.phaseAmount > 0 { noise("Phase noise", b(i, \.phase)) };
                 Divider(); Choice("Filter", b(i, \.filter), filterNames);
                 if c.filter > 0 {
@@ -384,7 +388,7 @@ struct TextureLab: View {
                         Tint("", b(i, \.colors[k])).labelsHidden().accessibilityLabel("Colour \(k + 1)")
                     }
                 }
-            }.controlSize(.small)
+            }
         }.frame(minWidth: 230, maxWidth: .infinity)
     }
     @ViewBuilder func noise(_ n: String, _ v: Binding<Noise>) -> some View {
@@ -429,7 +433,7 @@ struct TerrainLab: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Num("Amount", $amount);
                         ForEach(TerrainTool.sections, id: \.0) { n, l in
-                            Text(n).font(.headline);
+                            Text(n).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
                             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
                                 ForEach(l) { k in
                                     Button {
@@ -439,7 +443,7 @@ struct TerrainLab: View {
                                     }
                                 }
                             }
-                        }; Text("New land").font(.headline);
+                        }; Text("New land").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
                             ForEach(LandForm.allCases) { f in
                                 Button {
@@ -453,7 +457,7 @@ struct TerrainLab: View {
                                 }
                             }
                         }
-                    }.controlSize(.small).padding()
+                    }.padding()
                 }.frame(width: 280); Divider()
                 VStack(spacing: 8) {
                     HeightCanvas(t: $t, colour: colour) { p, began in
@@ -493,7 +497,7 @@ struct TerrainLab: View {
                             }
                         }; Num("Clip below", $t.clipLow); Num("Clip above", $t.clipHigh);
                         Toggle("Solid", isOn: $t.solid); Toggle("Mirrored lattice", isOn: $t.lattice)
-                        Text("Height filter").font(.headline);
+                        Text("Height filter").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
                         CurveEditor(c: $curve, label: "Height filter").frame(height: 110);
                         HStack {
                             Button("Apply") {
@@ -501,7 +505,7 @@ struct TerrainLab: View {
                             }; Button("Steps") { curve = [0, 0, 0.3, 0.3, 0.65, 0.65, 1, 1] };
                             Button("Straight") { curve = [0, 0.25, 0.5, 0.75, 1] }
                         }
-                        Text("Picture").font(.headline);
+                        Text("Picture").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
                         HStack {
                             Button("Load…") {
                                 guard let u = Panels.open(Formats.heightIn).first else { return };
@@ -527,7 +531,7 @@ struct TerrainLab: View {
                             Button("Export Heights…") { export(heights: true) };
                             Button("Export Mesh…") { export(heights: false) }
                         }; if let e = error { Text(e).foregroundStyle(.red) }
-                    }.controlSize(.small).padding()
+                    }.padding()
                 }.frame(width: 320)
             }
         }
@@ -603,7 +607,7 @@ struct MeshLab: View {
     }
     var body: some View {
         SheetFrame(
-            title: "Mesh Editor", width: 780, height: 520, cancel: { model.lab = nil },
+            title: "Mesh Editor", width: 820, height: 572, cancel: { model.lab = nil },
             done: {
                 let v = m; model.edit("Edit Mesh") { s in if let k = model.primary?.mesh { s.meshes[k] = v } };
                 model.lab = nil
@@ -647,7 +651,8 @@ struct PictureLab: View {
                 if model.scene.pictures.isEmpty {
                     ContentUnavailableView(
                         "No Pictures", systemImage: "photo",
-                        description: Text("Pictures you add can be used in textures, lights and picture objects."))
+                        description: Text("Pictures you add can be used in textures, lights and picture objects.")
+                    ).frame(maxWidth: .infinity)
                 }
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 130))]) {
@@ -664,7 +669,7 @@ struct PictureLab: View {
                                     Button("Delete", role: .destructive) {
                                         model.edit("Delete Picture") { $0.pictures.removeAll { $0.id == p.id } }
                                     }
-                                }.controlSize(.small)
+                                }
                             }
                         }
                     }
@@ -681,14 +686,13 @@ struct ReplicateSheet: View {
     @State private var x = Xform(pos: V3(25, 0, 0), scale: V3(1, 1, 1))
     var body: some View {
         SheetFrame(
-            title: "Replicate", width: 380, height: 230, cancel: { model.lab = nil },
+            title: "Replicate", width: 400, height: 292, cancel: { model.lab = nil },
             done: {
                 model.duplicate(x, times: max(1, min(1000, n))); model.lab = nil
             }
         ) {
             VStack(alignment: .leading) {
-                HStack {
-                    Text("Copies");
+                Row("Copies") {
                     TextField("Copies", value: $n, format: .number).frame(width: 70).textFieldStyle(.roundedBorder)
                 }; StepForm(x: $x); Text("Each copy adds one more step.").font(.caption).foregroundStyle(.secondary)
             }.padding()
@@ -700,7 +704,7 @@ struct RandomizeSheet: View {
     @State private var s: Float = 0.2
     var body: some View {
         SheetFrame(
-            title: "Randomize", width: 380, height: 220, cancel: { model.lab = nil },
+            title: "Randomize", width: 400, height: 240, cancel: { model.lab = nil },
             done: {
                 model.randomize(pos: p, rot: r, size: s); model.lab = nil
             }
@@ -791,7 +795,7 @@ struct MotionLab: View {
                         }
                     }
                     HStack {
-                        Text("Storyboard").font(.headline);
+                        Text("Storyboard").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
                         Stepper("\(frames) frames", value: $frames, in: 4...60, step: 4); Button("Draw") { draw() }
                     };
                     ScrollView {
@@ -820,7 +824,8 @@ struct MotionLab: View {
                             CGFloat(model.scene.render.width) / CGFloat(max(1, model.scene.render.height)),
                             contentMode: .fit)
                         if let i = model.scene.timeline.tracks.firstIndex(where: { $0.id == track }) {
-                            let t = model.scene.timeline.tracks[i]; Text(name(t)).font(.headline);
+                            let t = model.scene.timeline.tracks[i];
+                            Text(name(t)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
                             Text("Time curve").foregroundStyle(.secondary);
                             CurveEditor(
                                 c: Binding {
@@ -883,7 +888,7 @@ struct MotionLab: View {
                         Picker("Frames per second", selection: model.bind(\.timeline.fps, "Frame Rate")) {
                             ForEach([10, 12, 15, 24, 25, 30, 50, 60], id: \.self) { Text("\($0)").tag($0) }
                         }
-                    }.controlSize(.small).padding()
+                    }.padding()
                 }.frame(width: 320)
             }
         }

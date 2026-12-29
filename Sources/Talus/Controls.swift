@@ -10,87 +10,108 @@ struct Num: View {
         label = l; _v = v; range = r; self.digits = digits
     }
     var body: some View {
-        HStack(spacing: 6) {
-            Text(label).lineLimit(1).frame(width: 104, alignment: .leading);
-            if let r = range {
-                Slider(
-                    value: Binding {
-                        max(r.lowerBound, min(r.upperBound, v))
-                    } set: {
-                        v = $0
-                    }, in: r
-                ).controlSize(.small).accessibilityLabel(label)
-            } else {
-                Spacer(minLength: 0)
+        Row(label) {
+            HStack(spacing: 8) {
+                if let r = range {
+                    Slider(
+                        value: Binding {
+                            max(r.lowerBound, min(r.upperBound, v))
+                        } set: {
+                            v = $0
+                        }, in: r
+                    )
+                    .accessibilityLabel(label)
+                } else {
+                    Spacer(minLength: 0)
+                }
+                TextField(label, value: $v, format: .number.precision(.fractionLength(0...digits))).labelsHidden()
+                    .multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).monospacedDigit()
+                    .frame(width: Size.number).accessibilityLabel(label)
             }
-            TextField(label, value: $v, format: .number.precision(.fractionLength(0...digits))).labelsHidden()
-                .multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).frame(width: 58).accessibilityLabel(
-                    label)
-        }.controlSize(.small)
+        }
     }
 }
 struct Vec: View {
     let label: String; @Binding var v: V3
     init(_ l: String, _ v: Binding<V3>) { label = l; _v = v }
+    private static let axes = ["X", "Y", "Z"]
     var body: some View {
-        HStack(spacing: 2) {
-            Text(label).frame(width: 56, alignment: .leading);
-            ForEach(0..<3, id: \.self) { i in
-                Scrub(
-                    label: ["X", "Y", "Z"][i],
-                    v: Binding {
-                        v[i]
-                    } set: {
-                        v[i] = $0
-                    });
-                TextField(
-                    ["X", "Y", "Z"][i],
-                    value: Binding {
-                        abs(v[i]) < 0.005 ? 0 : v[i]
-                    } set: {
-                        v[i] = $0
-                    }, format: .number.precision(.fractionLength(0...2))
-                ).textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).accessibilityLabel(
-                    "\(label) \(["X", "Y", "Z"][i])")
+        Row(label) {
+            HStack(spacing: 4) {
+                ForEach(0..<3, id: \.self) { i in
+                    Scrub(
+                        label: Self.axes[i],
+                        v: Binding {
+                            v[i]
+                        } set: {
+                            v[i] = $0
+                        })
+                    TextField(
+                        Self.axes[i],
+                        value: Binding {
+                            abs(v[i]) < 0.005 ? 0 : v[i]
+                        } set: {
+                            v[i] = $0
+                        },
+                        format: .number.precision(.fractionLength(0...2))
+                    ).labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
+                        .monospacedDigit().accessibilityLabel("\(label) \(Self.axes[i])")
+                }
             }
-        }.controlSize(.small)
+        }
     }
 }
 struct Tint: View {
     let label: String; @Binding var v: V3
     init(_ l: String, _ v: Binding<V3>) { label = l; _v = v }
     var body: some View {
-        ColorPicker(
-            label,
-            selection: Binding {
-                v.color
-            } set: { c in
-                let n = NSColor(c).usingColorSpace(.sRGB) ?? .white;
-                v = V3(Float(n.redComponent), Float(n.greenComponent), Float(n.blueComponent))
-            }, supportsOpacity: false
-        ).controlSize(.small)
+        Row(label) {
+            ColorPicker(
+                label,
+                selection: Binding {
+                    v.color
+                } set: { c in
+                    let n = NSColor(c).usingColorSpace(.sRGB) ?? .white;
+                    v = V3(Float(n.redComponent), Float(n.greenComponent), Float(n.blueComponent))
+                }, supportsOpacity: false
+            ).labelsHidden()
+        }
     }
 }
 struct Choice: View {
     let label: String; @Binding var v: Int; let names: [String]
     init(_ l: String, _ v: Binding<Int>, _ n: [String]) { label = l; _v = v; names = n }
     var body: some View {
-        Picker(label, selection: $v) { ForEach(names.indices, id: \.self) { Text(names[$0]).tag($0) } }.controlSize(
-            .small)
+        Row(label) {
+            Picker(label, selection: $v) { ForEach(names.indices, id: \.self) { Text(names[$0]).tag($0) } }
+                .labelsHidden()
+        }
     }
 }
+/// A part of a panel that opens and closes.
 struct Section2<C: View>: View {
     let title: String; @State var open = true; @ViewBuilder var content: C
+    @Environment(\.accessibilityReduceMotion) private var still
     init(_ t: String, open: Bool = true, @ViewBuilder _ c: () -> C) {
         title = t; _open = State(initialValue: open); content = c()
     }
     var body: some View {
-        DisclosureGroup(isExpanded: $open) {
-            VStack(alignment: .leading, spacing: 6) { content }.padding(.top, 4).frame(
-                maxWidth: .infinity, alignment: .leading)
-        } label: {
-            Text(title).font(.headline)
-        }.padding(.vertical, 4)
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(still ? nil : .snappy(duration: 0.25)) { open.toggle() }
+            } label: {
+                HStack {
+                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary); Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.tertiary).rotationEffect(.degrees(open ? 90 : 0))
+                }.frame(height: 36).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityValue(open ? "Open" : "Closed")
+            if open {
+                VStack(alignment: .leading, spacing: 8) { content }.padding(.bottom, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
+            }
+            Divider()
+        }
     }
 }
 /// Points 0...1 edited by dragging; used for time curves and the terrain height filter.
@@ -160,9 +181,11 @@ struct Thumb: View {
     }
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 5).fill(.quaternary);
-            if let i = image { Image(decorative: i, scale: 1).resizable().clipShape(RoundedRectangle(cornerRadius: 5)) }
-        }.frame(width: size, height: size).task(id: key) { image = await Thumbs.shared.make(key, Int(size * 2), scene) }
+            Rectangle().fill(.quaternary);
+            if let i = image { Image(decorative: i, scale: 1).resizable().transition(.opacity) }
+        }.frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous)).task(
+            id: key
+        ) { image = await Thumbs.shared.make(key, Int(size * 2), scene) }
     }
 }
 enum Stage {
@@ -209,7 +232,7 @@ struct LivePreview: View {
                 Color.black.opacity(0.4); if let i = image { Image(decorative: i, scale: scale).resizable() }
             }.onAppear { go(g.size) }.onChange(of: scene) { go(g.size) }.onChange(of: g.size) { _, n in go(n) }
                 .onDisappear { live.stop() }
-        }.clipShape(RoundedRectangle(cornerRadius: 6))
+        }.clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
     func go(_ s: CGSize) {
         guard s.width > 8, s.height > 8 else { return };
@@ -295,10 +318,13 @@ struct SheetFrame<C: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(title).font(.title3.weight(.semibold)); Spacer();
-                if let c = cancel { Button("Cancel", action: c).keyboardShortcut(.cancelAction) };
+                Text(title).font(.system(size: 15, weight: .semibold)); Spacer()
+            }.padding(.horizontal, Size.margin).frame(height: Size.bar); Divider();
+            content.frame(maxWidth: .infinity, maxHeight: .infinity); Divider()
+            HStack {
+                Spacer(); if let c = cancel { Button("Cancel", action: c).keyboardShortcut(.cancelAction) };
                 Button("Done", action: done).keyboardShortcut(.defaultAction)
-            }.padding(12); Divider(); content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }.padding(.horizontal, Size.margin).frame(height: 52)
         }.frame(width: width, height: height)
     }
 }
