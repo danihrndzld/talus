@@ -27,7 +27,9 @@ public enum Formats {
         for x in a.childObjects(of: MDLMesh.self) { guard let q = x as? MDLMesh, let p = q.vertexAttributeData(forAttributeNamed: MDLVertexAttributePosition, as: .float3) else { continue }; let base = UInt32(out.positions.count), t = q.transform?.matrix ?? matrix_identity_float4x4
             for i in 0..<q.vertexCount { let f = p.dataStart.advanced(by: i * p.stride); out.positions.append(t.point(V3(f.loadUnaligned(as: Float.self), f.loadUnaligned(fromByteOffset: 4, as: Float.self), f.loadUnaligned(fromByteOffset: 8, as: Float.self)))) }
             let uv = q.vertexAttributeData(forAttributeNamed: MDLVertexAttributeTextureCoordinate, as: .float2); for i in 0..<q.vertexCount { out.uvs.append(uv.map { let f = $0.dataStart.advanced(by: i * $0.stride); return SIMD2(f.loadUnaligned(as: Float.self), f.loadUnaligned(fromByteOffset: 4, as: Float.self)) } ?? .zero) }
-            for s in (q.submeshes as? [MDLSubmesh]) ?? [] { let b = s.indexBuffer(asIndexType: .uInt32).map(); let id = (0..<s.indexCount).map { base + b.bytes.loadUnaligned(fromByteOffset: $0 * 4, as: UInt32.self) }
+            for s in (q.submeshes as? [MDLSubmesh]) ?? [] {
+                // the map does not keep its buffer alive, so without this the indices are read from freed memory
+                let buffer = s.indexBuffer(asIndexType: .uInt32), id = withExtendedLifetime(buffer) { let b = buffer.map(); return (0..<s.indexCount).map { base &+ b.bytes.loadUnaligned(fromByteOffset: $0 * 4, as: UInt32.self) } }
                 if s.geometryType == .triangles { out.triangles += id } else if s.geometryType == .quads { for k in stride(from: 0, to: id.count - 3, by: 4) { out.triangles += [id[k], id[k + 1], id[k + 2], id[k], id[k + 2], id[k + 3]] } } } }
         return out
     }

@@ -12,5 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: swift build
-      # The render tests need a real GPU, so they run on a Mac before each release.
-      - run: swift test --filter CoreTests
+      # Scribbling over freed memory makes use-after-free bugs fail every time.
+      - run: swift test
+        env:
+          MallocScribble: 1
