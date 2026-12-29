@@ -34,7 +34,7 @@ Talus rendered every picture here. The scenes are in [`Examples`](Examples), so 
 - **Materials:** 15 channels, four texture slots and 27 kinds of noise, on surfaces or inside volumes.
 - **Skies:** sun, moon, stars, comets, rainbows, haze, fog and two cloud layers.
 - **Modelling:** primitives, booleans, groups, lattices, stones, meshes and five kinds of light.
-- **Magnet:** what you drag stops at the ground, follows the land, and holds at water, flat tops and the sides of cubes. Keys hold in the timeline. Hold <kbd>⌥</kbd> to go through.
+- **Magnet:** what you drag stops at the ground, follows the land, and holds at water, flat tops and the sides of cubes. Keys hold in the timeline. Hold <kbd>⌥</kbd> to go through, or turn it off in the toolbar.
 - **Animation:** keys and time curves for objects, materials, lights, terrain, camera and sky, plus paths.
 - **Rendering:** a Metal ray tracer that keeps going while you edit. It makes pictures, 360° panoramas, and H.264, ProRes or PNG animations.
 - **Files:** reads OBJ, STL, PLY, USD, 3DS, DXF, LWO, VRML and height maps. Writes OBJ, STL, DXF, VRML and USDA.
@@ -118,7 +118,7 @@ scripts/check-window.sh /tmp/talus-check
 
 ## Contributing
 
-Bug reports and pull requests are welcome. For a rendering problem, please attach the `.talus` file and name your Mac model.
+Bug reports and pull requests are welcome. Before you change the window, read [the design system](docs/design-system.md) and run `scripts/check-style.sh`. For a rendering problem, please attach the `.talus` file and name your Mac model.
 
 ## License
 
