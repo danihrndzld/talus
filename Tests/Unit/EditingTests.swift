@@ -25,10 +25,10 @@ final class EditingTests: XCTestCase {
     }
     func testAChildCanRefusePartsOfItsParentsPlace() {
         let expected: [(WritableKeyPath<Object, Bool>, V3)] = [
-            (\.inheritMove, V3(6, 0, 0)), (\.inheritRotate, V3(10, 0, 6)), (\.inheritScale, V3(13, 0, 0)),
+            (\.inheritMove, V3(6, 4, -2)), (\.inheritRotate, V3(12, 4, 6)), (\.inheritScale, V3(13, 2, -1)),
         ]
         for (part, p) in expected {
-            var a = ball("a", V3(0, 0, 3), in: turned)
+            var a = ball("a", V3(1, 2, 3), in: turned)
             a[keyPath: part] = false
             assertNear(place(a, scene(turned, a)), p)
         }
@@ -80,6 +80,14 @@ final class EditingTests: XCTestCase {
             (Object(.plane), .zero),
         ]
         for (o, half) in expected { assertNear(scene(o).bounds(o, scene(o).worlds()).1, half) }
+    }
+    func testAGroupIsAsLargeAsItsObjectsWithoutTheEndlessPlanes() {
+        let group = Object(.group, nil, Xform(scale: V3(1, 1, 1)))
+        var sea = Object(.plane, nil, Xform(pos: V3(500, 0, 0)))
+        sea.parent = group.id
+        let sut = scene(group, ball("a", V3(1, 0, 0), in: group), sea), b = sut.bounds(group, sut.worlds())
+        assertNear(b.0, V3(0, -1, -1))
+        assertNear(b.1, V3(2, 1, 1))
     }
     func testAnEmptyGroupHasNoSize() {
         let sut = scene(turned), b = sut.bounds(turned, sut.worlds())
