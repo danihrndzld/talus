@@ -4,6 +4,16 @@ import simd
 /// Groups and what they hold.
 extension Scene {
     public func children(_ id: UUID) -> [Object] { objects.filter { $0.parent == id } }
+    /// Whether the object or something that holds it is hidden.
+    func hides(_ o: Object) -> Bool {
+        var next: Object? = o, steps = 0
+        while let p = next, steps < 64 {
+            if p.hidden { return true }
+            next = p.parent.flatMap { self[$0] }
+            steps += 1
+        }
+        return false
+    }
     /// The object itself, its children, their children…
     public func descendants(_ id: UUID) -> Set<UUID> {
         var out = Set([id]), before = 0
@@ -55,10 +65,12 @@ extension Scene {
             let parts = objects.filter { $0.parent == o.id && $0.kind != .plane }.map { bounds($0, worlds) }
             return parts.isEmpty ? (m.point(.zero), m.point(.zero)) : parts.reduce(emptyBox, union)
         case .path: return o.points.map { (m.point($0), m.point($0)) }.reduce(emptyBox, union)
+        case .plane: return (m.point(.zero), m.point(.zero))
         default:
-            let e = o.halfSize, c = m.point(.zero)
-            let r = abs(m.dir(V3(e.x, 0, 0))) + abs(m.dir(V3(0, e.y, 0))) + abs(m.dir(V3(0, 0, e.z)))
-            return (c - r, c + r)
+            let c = m.point(.zero), r = o.reach(m)
+            guard o.kind == .cone else { return (c - r, c + r) }
+            let up = m.dir(V3(0, 0.5, 0))
+            return (simd_min(c + up, c - up - r), simd_max(c + up, c - up + r))
         }
     }
     /// The space that these objects fill together.
@@ -77,12 +89,17 @@ extension Object {
         if !inheritScale { x.scale = V3(1, 1, 1) }
         return x.matrix
     }
-    fileprivate var halfSize: V3 {
-        switch kind {
-        case .plane: .zero
-        case .disc, .square: V3(0.5, 0, 0.5)
-        case .torus: V3(0.5, torusRadius / 2, 0.5)
-        default: V3(0.5, 0.5, 0.5)
+    /// How far its shape goes from its middle along each axis of the world. For a cone it is the base.
+    fileprivate func reach(_ m: float4x4) -> V3 {
+        let x = abs(m.dir(V3(0.5, 0, 0))), y = abs(m.dir(V3(0, 0.5, 0))), z = abs(m.dir(V3(0, 0, 0.5)))
+        let circle = (x * x + z * z).squareRoot(), ball = (x * x + y * y + z * z).squareRoot()
+        return switch kind {
+        case .sphere: ball
+        case .cylinder: circle + y
+        case .cone, .disc: circle
+        case .torus: circle * (1 - torusRadius) + ball * torusRadius
+        case .square: x + z
+        default: x + y + z
         }
     }
 }

@@ -30,19 +30,10 @@ public final class GPUScene {
         pictures = Array(s.pictures.prefix(64))
         pictureIndex = Dictionary(pictures.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         selected = selection.reduce(into: Set<UUID>()) { $0.formUnion(s.descendants($1)) }
-        for o in s.objects where !o.hidden && !hiddenByParent(o) { add(o) }
+        for o in s.objects where !s.hides(o) { add(o) }
         worldBottom = max(worldBottom, -200)
         addItems()
         cloud = (s.sky.cumulusTexture.map(addTexture) ?? -1, s.sky.stratusTexture.map(addTexture) ?? -1)
-    }
-    private func hiddenByParent(_ o: Object) -> Bool {
-        var parent = o.parent, steps = 0
-        while let p = parent.flatMap({ scene[$0] }), steps < 64 {
-            if p.hidden { return true }
-            parent = p.parent
-            steps += 1
-        }
-        return false
     }
     private func add(_ o: Object) {
         if o.kind == .light, let l = o.light { return addLight(l, worlds[o.id]!) }
