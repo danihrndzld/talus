@@ -16,7 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 
-![The Talus window with a finished render of chrome, gold and copper spheres over a sea at dusk](docs/images/app-render.jpg)
+![The Talus window with a finished render of chrome, gold and violet spheres over a blue sea](docs/images/app-render.jpg)
 
 ## Gallery
 
@@ -24,9 +24,9 @@ Talus rendered every picture here. The scenes are in [`Examples`](Examples), so 
 
 | | |
 |---|---|
-| ![Neon Valley: a glowing ring between wireframe mountains](docs/images/neon-valley.jpg) **Neon Valley** | ![Checker Dream: a glass sphere and a gold ring on a checkerboard](docs/images/checker-dream.jpg) **Checker Dream** |
-| ![Chrome Tide: metal spheres over a sea at dusk](docs/images/chrome-tide.jpg) **Chrome Tide** | ![Emerald Pyramid: a green glass pyramid in a desert](docs/images/emerald-pyramid.jpg) **Emerald Pyramid** |
-| ![Glass Lagoon: glass bubbles over a turquoise lagoon](docs/images/glass-lagoon.jpg) **Glass Lagoon** | ![Ringed World: crystals under a ringed planet](docs/images/ringed-world.jpg) **Ringed World** |
+| ![Neon Valley: a cyan ring between blue wireframe mountains at night](docs/images/neon-valley.jpg) **Neon Valley** | ![Checker Dream: a glass sphere and a gold ring on a checkerboard](docs/images/checker-dream.jpg) **Checker Dream** |
+| ![Chrome Tide: metal spheres over a blue sea](docs/images/chrome-tide.jpg) **Chrome Tide** | ![Ringed World: blue crystals and a ringed planet over an ice field](docs/images/ringed-world.jpg) **Ringed World** |
+| ![Glass Lagoon: glass bubbles over a turquoise lagoon](docs/images/glass-lagoon.jpg) **Glass Lagoon** | ![Emerald Pyramid: a green glass pyramid in a desert](docs/images/emerald-pyramid.jpg) **Emerald Pyramid** |
 
 ## Features
 
@@ -44,7 +44,7 @@ Talus rendered every picture here. The scenes are in [`Examples`](Examples), so 
 
 ## Install
 
-1. Download `Talus-1.0.0.zip` from the [latest release](https://github.com/danihrndzld/talus/releases/latest) and unzip it. The example scenes are inside too.
+1. Download `Talus-1.0.1.zip` from the [latest release](https://github.com/danihrndzld/talus/releases/latest) and unzip it. The example scenes are inside too.
 2. Move `Talus.app` to your Applications folder and open it.
 3. macOS blocks it the first time, because the app is not notarized by Apple. Open **System Settings > Privacy & Security** and choose **Open Anyway**.
 
@@ -85,7 +85,7 @@ It approximates layered textures from their colours. It does not read animation 
 
 ## Build from source
 
-You need Xcode with Swift 5.10 or later.
+You need Xcode 26 or later.
 
 ```sh
 git clone https://github.com/danihrndzld/talus.git
