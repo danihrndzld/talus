@@ -4,4 +4,6 @@ set -euo pipefail
 cd "${0:h}/.."
 out=${1:-$(mktemp -d)}; mkdir -p "$out"
 swift build
-CFFIXED_USER_HOME=$(mktemp -d) "$(swift build --show-bin-path)/Talus" -ApplePersistenceIgnoreState YES --self-check "$out"
+app=$(mktemp -d); built=$(swift build --show-bin-path)
+scripts/stamp-sdk.sh "$built/Talus" "$app/Talus"; cp -R "$built/Talus_TalusCore.bundle" "$app/"
+CFFIXED_USER_HOME=$(mktemp -d) "$app/Talus" -ApplePersistenceIgnoreState YES --self-check "$out"

@@ -17,6 +17,15 @@
             }; try? await Task.sleep(for: .seconds(s))
         }
         static func shot(_ w: NSWindow?, _ url: URL) {
+            // what the window server shows, which includes glass and other effects that views do not draw themselves
+            typealias Take = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+            if let w, let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+                let im = unsafeBitCast(f, to: Take.self)(.null, 8, UInt32(w.windowNumber), 1)?.takeRetainedValue(),
+                im.width > 100
+            {
+                try? NSBitmapImageRep(cgImage: im).representation(using: .png, properties: [:])?.write(to: url); return
+            }
+            print("note the window server gave no picture for", url.lastPathComponent);
             guard let v = w?.contentView?.superview ?? w?.contentView,
                 let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)
             else { print("FAIL no window for", url.lastPathComponent); failures += 1; return };

@@ -8,7 +8,7 @@ bin="$(swift build $args --show-bin-path)/Talus"
 [[ -x $bin ]] || bin=.build/out/Products/Release/Talus
 app=dist/Talus.app
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$bin" "$app/Contents/MacOS/Talus"
+scripts/stamp-sdk.sh "$bin" "$app/Contents/MacOS/Talus"
 cp Sources/TalusCore/Resources/Talus.metal "$app/Contents/Resources/"
 cp scripts/Info.plist "$app/Contents/"
 set_dir=$(mktemp -d)/AppIcon.iconset; mkdir -p "$set_dir"

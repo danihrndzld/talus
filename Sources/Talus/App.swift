@@ -30,7 +30,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
             if Prefs.checking {
                 NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: nil)
                 {
-                    ($0.object as? NSWindow)?.alphaValue = 0; ($0.object as? NSWindow)?.ignoresMouseEvents = true
+                    guard let w = $0.object as? NSWindow else { return }; w.ignoresMouseEvents = true;
+                    if w.frame.minX > -9000 { w.setFrameOrigin(NSPoint(x: -20000, y: 0)) }
                 }
             }
             if let i = CommandLine.arguments.firstIndex(of: "--self-check"), i + 1 < CommandLine.arguments.count {
