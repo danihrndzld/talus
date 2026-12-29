@@ -112,6 +112,29 @@ final class LegacyFileTests: XCTestCase {
         XCTAssertTrue(s.objects[3].terrain!.lattice)
         XCTAssertNil(s.objects[3].parent, "a list with a camera is the whole scene, not a group")
     }
+    func testReadsPathsAndPlainHeights() throws {
+        var f = LegacyFile(isBig: true)
+        f.addObject("Path 1", size: 704 + 100 * 3) {
+            $0.put(3, 0x294)
+            for i in 0..<3 { $0.put(Double(i), 0x2cc + i * 100) }
+        }
+        f.addObject("Ramp", size: 900 + 512) {
+            $0.put(16, 0x2ec)
+            for i in 0..<256 { $0.put(Data([UInt8(i), UInt8(i)]), 0x390 + i * 2) }
+        }
+        // The last run is longer than the terrain.
+        f.addObject("Flat", size: 912) {
+            $0.put(16, 0x2ec)
+            $0.put(tag: "rle_", 0x2f4)
+            $0.put(8, 0x2f8)
+            $0.put(Data([0, 200, 0, 0, 1, 0, 255, 255]), 0x390)
+        }
+        let o = try LegacyImport(f.data).scene.objects
+        XCTAssertEqual(o.map(\.kind), [.path, .terrain, .terrain])
+        XCTAssertEqual(o[0].points, [V3(0, 0, 0), V3(1, 0, 0), V3(2, 0, 0)])
+        XCTAssertEqual(o[1].terrain!.h, (0..<256).map { Float($0) / 255 })
+        XCTAssertEqual(o[2].terrain!.h.filter { $0 == 1 }.count, 56)
+    }
     func testNamesShapesByTheirDefaultNames() throws {
         var f = LegacyFile(isBig: true)
         let expected: [(String, Kind)] = [
