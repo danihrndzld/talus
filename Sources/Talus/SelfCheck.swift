@@ -297,19 +297,27 @@
                     t.contains("Drop to Land") && m.selection == [ball], "the context menu selects and offers actions")
             }
             key(v, "g", 5); key(v, "?", 44, .shift);
-            check(m.guides && m.showKeys, "G and ? show the grid and the keys");
+            check(
+                await until(3) {
+                    m.guides && NSApp.windows.contains { $0.title == "Keyboard Shortcuts" && $0.isVisible }
+                },
+                "G shows the grid and ? opens the window with the keys");
             m.note = Note(
                 RenderError.failed(
                     "Impacting Interactivity (0000000e:kIOGPUCommandBufferCallbackErrorImpactingInteractivity)"),
                 retry: {});
             check(!m.note!.text.contains("kIOGPU") && m.note!.detail!.contains("kIOGPU"), "errors use plain words");
-            await wait(0.5); shot(w, dir.appendingPathComponent("15-keys.png")); m.guides = false; m.showKeys = false
+            await wait(0.5); shot(w, dir.appendingPathComponent("15-keys.png")); m.guides = false
+            if let k = NSApp.windows.first(where: { $0.title == "Keyboard Shortcuts" }) {
+                shot(k, dir.appendingPathComponent("17-shortcuts.png")); k.close()
+            }
             m.note = Note("Saved"); check(await until(5) { m.note == nil }, "a success message fades");
-            d.set(false, forKey: "panels"); await wait(0.8);
+            m.inspector = false; m.sidebar = false; await wait(1.2);
             check(
                 v.window != nil && v.bounds.width > w.contentView!.bounds.width - 20,
                 "the panels hide and the view fills the window");
-            shot(w, dir.appendingPathComponent("16-no-panels.png")); d.set(true, forKey: "panels"); await wait(0.8);
+            shot(w, dir.appendingPathComponent("16-no-panels.png")); m.inspector = true; m.sidebar = true;
+            await wait(1);
             check(find(w.contentView) === v, "the view survives hiding the panels");
             d.removeObject(forKey: "picturesFolder"); d.set(false, forKey: "autosave")
         }
@@ -317,7 +325,7 @@
         static func shots(_ m: Model, _ w: NSWindow, _ from: URL, _ dir: URL) async {
             NSApp.appearance = NSAppearance(named: .darkAqua); w.setContentSize(NSSize(width: 1440, height: 860));
             let d = Prefs.d; d.set(dir.appendingPathComponent("renders").path, forKey: "picturesFolder");
-            d.set(true, forKey: "autosave"); d.set(true, forKey: "panels")
+            d.set(true, forKey: "autosave")
             func open(_ n: String) async {
                 m.replace(
                     (try? Scene.load(Data(contentsOf: from.appendingPathComponent(n + ".talus")))) ?? Scene(), "Open");
@@ -328,14 +336,14 @@
             for n in ["Checker Dream", "Emerald Pyramid", "Glass Lagoon", "Neon Valley", "Chrome Tide"] {
                 await open(n); m.render(); _ = await until(60) { m.run.result?.file != nil }
             }
-            d.set("Sky", forKey: "tab"); m.room = .sky; m.store(0); m.note = Note("Picture copied"); await wait(1.5);
+            m.tab = .sky; m.store(0); m.note = nil; await wait(1.5);
             shot(w, dir.appendingPathComponent("render.png")); m.showHistory = true; await wait(2.5);
             if let p = NSApp.windows.first(where: { $0.className.contains("Popover") }) {
                 shot(p, dir.appendingPathComponent("history.png"))
             } else {
                 print("no popover")
             }; m.showHistory = false
-            await open("Checker Dream"); d.set("Material", forKey: "tab"); m.room = .create; m.display = .both;
+            await open("Checker Dream"); m.tab = .material; m.display = .both;
             m.selection = Set(m.scene.objects.filter { $0.name == "Gold Ring" }.map(\.id)); m.run.result = nil;
             m.note = nil; await wait(6); shot(w, dir.appendingPathComponent("edit.png")); m.lab = .material;
             await wait(5); shot(w.attachedSheet, dir.appendingPathComponent("materials.png")); m.lab = nil;
@@ -433,15 +441,15 @@
                     q.objects.count == m.scene.objects.count && q.timeline == m.scene.timeline,
                     "the document survives saving and loading")
             } catch { check(false, "save: \(error)") }
-            m.room = .edit; m.viewKind = .top; m.display = .both; await wait(1.5);
-            shot(w, dir.appendingPathComponent("02-edit-top.png")); m.room = .sky; m.viewKind = .camera;
+            m.viewKind = .top; m.display = .both; await wait(1.5);
+            shot(w, dir.appendingPathComponent("02-top.png")); m.viewKind = .camera;
             m.edit("s") { $0.sky = Presets.skies.first { $0.name == "Golden Hour" }! };
-            UserDefaults.standard.set("Sky", forKey: "tab"); await wait(1.5);
-            shot(w, dir.appendingPathComponent("03-sky.png")); UserDefaults.standard.set("Material", forKey: "tab");
+            m.tab = .sky; await wait(1.5);
+            shot(w, dir.appendingPathComponent("03-sky.png")); m.tab = .material;
             m.display = .render; await wait(3); shot(w, dir.appendingPathComponent("04-material.png"));
-            UserDefaults.standard.set("Scene", forKey: "tab"); m.viewKind = .director; m.display = .wire; await wait(1);
+            m.tab = .scene; m.viewKind = .director; m.display = .wire; await wait(1);
             shot(w, dir.appendingPathComponent("05-director-wire.png"));
-            UserDefaults.standard.set("Object", forKey: "tab"); m.viewKind = .camera; m.display = .both
+            m.tab = .object; m.viewKind = .camera; m.display = .both
             m.createStone(); let stone = m.selection.first!
             for (l, s) in [
                 (Lab.terrain, land), (.material, ball), (.sky, ball), (.mesh, stone), (.motion, cube),

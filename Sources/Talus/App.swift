@@ -7,6 +7,7 @@ struct TalusApp: App {
     var body: some SwiftUI.Scene {
         DocumentGroup(newDocument: { Model() }) { MainView(model: $0.document) }.defaultSize(width: 1320, height: 820)
             .commands { Commands2() };
+        Window("Keyboard Shortcuts", id: "keys") { KeyGuide() }.windowResizability(.contentSize).commandsRemoved();
         Settings {
             VStack(alignment: .leading, spacing: 16) {
                 FingerOptions(); Divider(); SavingOptions()
@@ -28,6 +29,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
         #if DEBUG
             // the check runs unseen, so it never covers what the user is doing
             if Prefs.checking {
+                // the pictures show the window as it looks in front, although the check never takes the focus
+                let yes = imp_implementationWithBlock({ _ in true } as @convention(block) (AnyObject) -> Bool)
+                for n in ["hasKeyAppearance", "hasMainAppearance", "_hasActiveAppearance"] {
+                    if let m = class_getInstanceMethod(NSWindow.self, Selector((n))) {
+                        method_setImplementation(m, yes)
+                    }
+                }
                 NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: nil)
                 {
                     guard let w = $0.object as? NSWindow else { return }; w.ignoresMouseEvents = true;
@@ -48,7 +56,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
 }
 struct Commands2: Commands {
-    @FocusedObject private var model: Model?
+    @FocusedObject private var model: Model?; @Environment(\.openWindow) private var openWindow
     func b(
         _ t: String, _ k: KeyEquivalent? = nil, _ mod: EventModifiers = .command, sel: Bool = false,
         _ f: @escaping (Model) -> Void
@@ -56,7 +64,19 @@ struct Commands2: Commands {
         let v = Button(t) { if let m = model { f(m) } }.disabled(model == nil || sel && model!.selection.isEmpty);
         return Group { if let k { v.keyboardShortcut(k, modifiers: mod) } else { v } }
     }
+    /// A menu whose items work on the open scene.
+    func menu(_ t: String, sel: Bool = false, @ViewBuilder _ items: @escaping (Model) -> some View) -> some View {
+        Menu(t) { if let m = model { items(m) } }.disabled(model == nil || sel && model!.selection.isEmpty)
+    }
+    /// An editing command that a text field answers first, also in panels and other windows, and then the scene.
+    func edit(_ t: String, _ k: KeyEquivalent?, _ s: Selector, _ f: @escaping (Model) -> Void) -> some View {
+        let v = Button(t) { if !NSApp.sendAction(s, to: nil, from: nil), let m = model { f(m) } }
+        return Group { if let k { v.keyboardShortcut(k) } else { v } }
+    }
     var body: some Commands {
+        SidebarCommands()
+        InspectorCommands()
+        ToolbarCommands()
         CommandGroup(after: .importExport) {
             b("Import…", "i", [.command, .shift]) { Files.importDialog($0) };
             b("Import Terrain From Picture or Map…") { Files.importTerrain($0) };
@@ -66,12 +86,15 @@ struct Commands2: Commands {
             b("Export Web Image Map…") { Files.imageMap($0) }; Button("Render Files in a Batch…") { Batch.run(model) }
         }
         CommandGroup(replacing: .pasteboard) {
-            b("Cut", "x") { m in if !text(#selector(NSText.cut(_:))) { m.copy(); m.delete() } };
-            b("Copy", "c") { m in if !text(#selector(NSText.copy(_:))) { m.copy() } };
-            b("Paste", "v") { m in if !text(#selector(NSText.paste(_:))) { m.paste() } };
-            b("Select All", "a") { m in
-                if !text(#selector(NSText.selectAll(_:))) { m.select { !$0.locked && $0.parent == nil } }
-            }; b("Select None", "a", [.command, .shift]) { $0.selection = [] };
+            edit("Cut", "x", #selector(NSText.cut(_:))) { m in
+                m.copy(); m.delete()
+            }
+            edit("Copy", "c", #selector(NSText.copy(_:))) { $0.copy() };
+            edit("Paste", "v", #selector(NSText.paste(_:))) { $0.paste() };
+            edit("Delete", nil, #selector(NSText.delete(_:))) { $0.delete() };
+            edit("Select All", "a", #selector(NSText.selectAll(_:))) { m in
+                m.select { !$0.locked && $0.parent == nil }
+            }; b("Deselect All", "a", [.command, .shift]) { $0.selection = [] };
             b("Invert Selection") { m in
                 let old = m.selection; m.select { !old.contains($0.id) && $0.parent == nil }
             }
@@ -82,54 +105,82 @@ struct Commands2: Commands {
                 if let x = Model.xform { m.edit("Paste Transform") { s in for i in m.tops(s) { s.objects[i].xf = x } } }
             }
         }
+        CommandMenu("Insert") {
+            menu("Land") { LandItems(model: $0) }; menu("Shape") { ShapeItems(model: $0) };
+            menu("Light") { LightItems(model: $0) }
+        }
         CommandMenu("Object") {
+            menu("Tool") { ToolItems(model: $0) }; menu("Snapping") { SnapItems(model: $0) }; Divider();
             b("Duplicate", "d", sel: true) { $0.duplicate(Xform(scale: V3(1, 1, 1)), times: 1) };
-            b("Replicate…", "d", [.command, .option], sel: true) { $0.lab = .replicate };
+            b("Replicate…", "d", [.command, .shift], sel: true) { $0.lab = .replicate };
             b("Randomize…", sel: true) { $0.lab = .randomize }; Divider(); b("Group", "g", sel: true) { $0.group() };
-            b("Ungroup", "u", sel: true) { $0.ungroup() }; Divider(); b("Lock or Unlock", "l", sel: true) { $0.lock() };
-            b("Hide", "h", [.command, .option, .shift], sel: true) { $0.hide() }; b("Show All") { $0.showAll() };
-            Divider(); b("Snap to Grid", sel: true) { $0.snapGrid() }; b("Drop to Ground", sel: true) { $0.toGround() };
-            b("Drop to Land", sel: true) { $0.toLand() }; b("Snap Together", sel: true) { $0.together() }; Divider();
-            b("Edit Terrain or Mesh…", "e", sel: true) { m in
-                if m.primary?.kind == .terrain { m.lab = .terrain } else if m.primary?.kind == .mesh { m.lab = .mesh }
-            }; b("Edit Material…", "m", [.command, .option], sel: true) { $0.lab = .material }
+            b("Ungroup", "g", [.command, .shift], sel: true) { $0.ungroup() }; Divider();
+            menu("Align", sel: true) { AlignItems(model: $0) }; menu("Flip", sel: true) { FlipItems(model: $0) };
+            menu("Reset", sel: true) { ResetItems(model: $0) };
+            menu("Convert To", sel: true) { ConvertItems(model: $0) }
+            b("Drop to Ground", sel: true) { $0.toGround() }; b("Drop to Land", sel: true) { $0.toLand() }; Divider();
+            Group {
+                b("Lock or Unlock", "l", sel: true) { $0.lock() };
+                b("Hide", "h", [.command, .option, .shift], sel: true) { $0.hide() }; b("Show All") { $0.showAll() }
+            }; Divider()
+            Group {
+                b("Edit Terrain or Mesh…", "e", sel: true) { m in
+                    if m.primary?.kind == .terrain {
+                        m.lab = .terrain
+                    } else if m.primary?.kind == .mesh {
+                        m.lab = .mesh
+                    }
+                }; b("Edit Material…", sel: true) { $0.lab = .material }
+            }
         }
         CommandMenu("Scene") {
-            b("Sky Lab…", "k") { $0.lab = .sky }; b("Motion Lab…", "t") { $0.lab = .motion };
+            b("Sky Lab…", "k") { $0.lab = .sky }; b("Motion Lab…") { $0.lab = .motion };
             b("Picture Library…") { $0.lab = .pictures }; b("Scene Report…") { $0.lab = .summary }; Divider();
             b("Add Key", "k", [.command, .option]) { $0.addKey() };
-            b("Play or Pause", .space, [.command, .option]) { $0.play() }; Divider(); b("Render", "r") { $0.render() };
+            b(model?.playing == true ? "Pause" : "Play") { $0.play() }; Divider(); b("Render", "r") { $0.render() };
             b("Render Options…", "r", [.command, .shift]) { $0.lab = .options };
             b("Stop Rendering", ".") { $0.stopWork() }; b("Draw Render Area") { $0.drawRegion() };
             b("Clear Render Area") { $0.region = nil };
-            b("Copy Picture", "c", [.command, .shift]) { m in
+            b("Copy Picture") { m in
                 if let r = m.run.result {
-                    Pictures.copy(r.image); m.note = Note("Picture copied")
+                    Pictures.copy(r.image)
                 } else {
-                    m.note = Note("Render a picture first, with ⌘R.")
+                    m.note = Note("Render a picture first, with ⌘R.", .notice)
                 }
             }; b("Render History", "y") { $0.showHistory.toggle() }; Divider();
             b("Render Animation…", "r", [.command, .option]) { $0.lab = .movie }
         }
         CommandGroup(before: .toolbar) {
             ForEach(Array(ViewKind.allCases.enumerated()), id: \.element) { i, k in
-                b("\(k.rawValue) View", KeyEquivalent(Character("\(i + 1)"))) { $0.see(k) }
-            }; Divider(); b("Put Camera at This View", "0", [.command, .option]) { $0.placeCamera() };
+                if let m = model {
+                    Toggle(
+                        k.rawValue,
+                        isOn: Binding {
+                            m.viewKind == k
+                        } set: { _ in
+                            m.see(k)
+                        }
+                    ).keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+                }
+            }; Divider(); menu("Display") { DisplayItems(model: $0) }
+            b("Put Camera at This View", "0", [.command, .option]) { $0.placeCamera() };
             b("Previous View", "[") { $0.back() }; b("Next View", "]") { $0.forward() };
-            b("Frame Selection", "f", [.command, .option]) { $0.frame() };
-            b("Frame Everything") { $0.frame(all: true) };
-            b("Next Display Style", "w", [.command, .option]) { m in
-                let a = Display.allCases; m.display = a[(a.firstIndex(of: m.display)! + 1) % a.count]
-            }; b("Show Only Selection") { $0.solo.toggle() }; b("Show or Hide Timeline") { $0.showTimeline.toggle() };
-            b("Show or Hide Side Panels", "\\") { _ in Prefs.d.set(!Prefs.d.bool(forKey: "panels"), forKey: "panels") };
-            b("Show or Hide Composition Grid") { $0.guides.toggle() };
-            b("Show or Hide Hints") { $0.hints.toggle() }; Divider()
+            b("Frame Selection", sel: true) { $0.frame() }; b("Frame Everything") { $0.frame(all: true) }; Divider();
+            Group {
+                b(model?.solo == true ? "Show Every Object" : "Show Only Selection") { $0.solo.toggle() };
+                shown("Timeline", model?.showTimeline) { $0.showTimeline.toggle() };
+                shown("Composition Grid", model?.guides) { $0.guides.toggle() };
+                shown("Hints", model?.hints) { $0.hints.toggle() }; Divider()
+            }
         }
-        CommandGroup(before: .help) { b("Keys in the Picture") { $0.showKeys.toggle() } }
+        CommandGroup(replacing: .help) {
+            Button("Talus Help") {
+                NSWorkspace.shared.open(URL(string: "https://github.com/danihrndzld/talus#get-started")!)
+            }.keyboardShortcut("?"); Button("Keyboard Shortcuts") { openWindow(id: "keys") }
+        }
     }
-    /// Text fields keep the standard editing commands.
-    func text(_ s: Selector) -> Bool {
-        NSApp.keyWindow?.firstResponder is NSText && NSApp.sendAction(s, to: nil, from: nil)
+    private func shown(_ t: String, _ on: Bool?, _ f: @escaping (Model) -> Void) -> some View {
+        b("\(on == true ? "Hide" : "Show") \(t)") { f($0) }
     }
 }
 @MainActor enum Batch {

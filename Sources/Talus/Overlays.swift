@@ -1,14 +1,6 @@
 import SwiftUI
 import TalusCore
 
-struct Floating: ViewModifier {
-    var radius: CGFloat = 12;
-    func body(content: Content) -> some View {
-        content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous)).overlay(
-            RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(.primary.opacity(0.1))
-        ).shadow(color: .black.opacity(0.28), radius: 10, y: 4)
-    }
-}
 struct IconButton: View {
     let name: String, symbol: String, act: () -> Void
     init(_ n: String, _ s: String, _ a: @escaping () -> Void) { name = n; symbol = s; act = a }
@@ -35,8 +27,10 @@ struct StatusStack: View {
                             .foregroundStyle(.secondary).monospacedDigit()
                     }
                     IconButton("Stop", "stop.fill", j.stop)
-                }.padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6).modifier(Floating())
-                    .accessibilityElement(children: .contain)
+                }.padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6).glass(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                )
+                .accessibilityElement(children: .contain)
             }
             if let n = model.note { message(n).id(n.id).transition(.opacity) }
         }.padding(12).frame(maxWidth: 380, alignment: .topTrailing).animation(
@@ -69,7 +63,9 @@ struct StatusStack: View {
             if details, let d = n.detail {
                 Text(d).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             }
-        }.padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6).modifier(Floating()).onHover { hover = $0 }
+        }.padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6).glass(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+        ).onHover { hover = $0 }
             .task(id: "\(n.id)\(hover)") {
                 guard n.kind == .done, !hover else { return };
                 try? await Task.sleep(for: .seconds(n.action == nil ? 2.5 : 5));
@@ -105,9 +101,7 @@ struct ResultCard: View {
             ).accessibilityHint(r.report)
             HStack(spacing: 2) {
                 if hover {
-                    IconButton("Copy", "doc.on.doc") {
-                        Pictures.copy(r.image); model.note = Note("Picture copied")
-                    };
+                    IconButton("Copy", "doc.on.doc") { Pictures.copy(r.image) };
                     IconButton("Save. Option-click to choose the place and format", "square.and.arrow.down") {
                         Pictures.save(r.image, r.name, ask: NSEvent.modifierFlags.contains(.option), model)
                     }; if let f = r.file { IconButton("Show in Finder", "folder") { Pictures.reveal(f) } };
@@ -121,7 +115,7 @@ struct ResultCard: View {
                     ).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 4); Spacer(minLength: 0)
                 }
             }.frame(width: max(w, 118), height: 26)
-        }.padding(6).modifier(Floating()).onHover { hover = $0 }
+        }.padding(6).glass(RoundedRectangle(cornerRadius: 14, style: .continuous)).onHover { hover = $0 }
             .contextMenu {
                 Button("Copy") { Pictures.copy(r.image) };
                 Button("Save As…") { Pictures.save(r.image, r.name, ask: true, model) };
@@ -191,7 +185,7 @@ struct HistoryCell: View {
                         IconButton("Copy", "doc.on.doc", copy);
                         IconButton("Show in Finder", "folder") { Pictures.reveal(file) };
                         if scene != nil { IconButton("Restore This Scene", "arrow.uturn.backward", restore) }
-                    }.modifier(Floating(radius: 8)).padding(5).opacity(hover ? 1 : 0)
+                    }.glass(Capsule()).padding(5).opacity(hover ? 1 : 0)
                 }
                 .contentShape(Rectangle()).onTapGesture(count: 2) { NSWorkspace.shared.open(file) }.onDrag {
                     NSItemProvider(contentsOf: file) ?? NSItemProvider()
@@ -212,9 +206,7 @@ struct HistoryCell: View {
         }
     }
     func copy() {
-        if let d = try? Data(contentsOf: file), let i = decodeImage(d) {
-            Pictures.copy(i); model.note = Note("Picture copied")
-        }
+        if let d = try? Data(contentsOf: file), let i = decodeImage(d) { Pictures.copy(i) }
     }
     func restore() {
         guard let u = scene else { return };
@@ -279,35 +271,44 @@ struct RenderOptionsSheet: View {
     }
 }
 
+/// The keys and gestures of the picture, in a window of its own.
 struct KeyGuide: View {
-    static let keys = [
-        ("W  E  R", "Move, rotate, scale"), ("F, ⇧F", "Frame the selection, or everything"), ("G", "Composition grid"),
-        ("C", "Draw the area to render"), ("Arrows, Page Up, Page Down", "Nudge, with Shift ×10"),
-        ("End", "Drop to the ground"), ("Tab", "Next object"), ("Space", "Play or pause"),
-        ("⌥1 to ⌥4", "Go to a saved view"),
-        ("⌥⇧1 to ⌥⇧4", "Save the view"), ("Right-drag, two fingers", "Orbit around what is under the pointer"),
-        ("⇧ with either, middle-drag", "Pan"), ("⌥ right-drag", "Look around"),
-        ("Right button and W A S D, Q, E", "Walk, go down, go up, with ⇧ ×4"), ("Click again", "Select what is behind"),
-        ("Wheel, pinch", "Move closer"),
-        ("Double-tap with two fingers", "Frame the object, then go back"), ("⌘[, ⌘]", "Previous, next view"),
-        ("⌘1, ⌥⌘0", "See through the camera, put it here"),
-        ("⌘R, ⌘.", "Render, stop"), ("⌘Y", "Render history"), ("⌘\\", "Hide the side panels"),
-        ("Esc", "Close or deselect"),
+    static let groups: [(name: String, keys: [(does: String, key: String)])] = [
+        (
+            "Moving Around",
+            [
+                ("Orbit around what is under the pointer", "Right-drag, or two fingers"),
+                ("Pan", "⇧ with either, or middle-drag"), ("Move closer", "Wheel, or pinch"),
+                ("Look around", "⌥ right-drag"),
+                ("Walk, go down or up, faster with ⇧", "Right button and W A S D, Q E"),
+                ("Frame the selection, or everything", "F, ⇧F"),
+                ("Frame the object, then go back", "Double-tap with two fingers"),
+                ("Previous or next view", "⌘[  ⌘]"), ("Go to a saved view, or save it", "⌥1 to ⌥4, with ⇧ to save"),
+                ("See through the camera, or put it here", "⌘1, ⌥⌘0"),
+            ]
+        ),
+        (
+            "Objects",
+            [
+                ("Move, rotate or scale", "W  E  R"), ("Select what is behind", "Click again"),
+                ("Next object", "Tab"), ("Nudge, ten times farther with ⇧", "Arrows, Page Up, Page Down"),
+                ("Drop to the ground", "End"), ("Deselect, or close what is open", "Esc"),
+            ]
+        ),
+        (
+            "Picture",
+            [
+                ("Render, or stop", "⌘R, ⌘."), ("Draw the area to render", "C"), ("Render history", "⌘Y"),
+                ("Composition grid", "G"), ("Play or pause", "Space"),
+            ]
+        ),
     ]
-    let close: () -> Void
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Keys").font(.headline); Spacer(); IconButton("Close", "xmark", close)
-            };
-            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
-                ForEach(Self.keys, id: \.0) { k, t in
-                    GridRow {
-                        Text(k).fontWeight(.medium).foregroundStyle(.secondary); Text(t)
-                    }
-                }
+        Form {
+            ForEach(Self.groups, id: \.name) { g in
+                Section(g.name) { ForEach(g.keys, id: \.does) { LabeledContent($0.does, value: $0.key) } }
             }
-        }.padding(16).fixedSize().modifier(Floating(radius: 16))
+        }.formStyle(.grouped).frame(width: 520, height: 560)
     }
 }
 /// A letter beside a number: drag sideways to change it, with Shift for ten times faster.

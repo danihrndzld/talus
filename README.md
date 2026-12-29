@@ -52,7 +52,7 @@ You need macOS 14 or later. The app includes code for Apple silicon and Intel, b
 
 ## Get started
 
-1. Choose **File > Open** and pick a scene from `Examples`, or add a terrain from the toolbar.
+1. Choose **File > Open** and pick a scene from `Examples`, or add land from the toolbar.
 2. Right-drag, or slide two fingers, to orbit around what is under the pointer. Hold <kbd>⇧</kbd> to pan. Turn the wheel or pinch to move closer. To walk over the land, hold the right button and press <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>.
 3. The camera stays where it is while you look around. Press <kbd>⌥⌘0</kbd> to put it at the place you found, or open the lock beside **Camera** to move it with the view.
 4. Press <kbd>⌘R</kbd> to render. A small card shows the finished picture, and you can drag it into another app.
@@ -73,7 +73,7 @@ Finished pictures go to `~/Pictures/Talus`. You can turn this off in Settings, w
 | <kbd>⌥1</kbd> to <kbd>⌥4</kbd> | Go to a saved view. Add <kbd>⇧</kbd> to save one. |
 | <kbd>⌘R</kbd>, <kbd>⌘.</kbd> | Render, stop |
 | <kbd>⌘Y</kbd> | Show the render history, which can restore the scene of each picture |
-| <kbd>⌘\</kbd> | Hide the side panels |
+| <kbd>⌃⌘S</kbd>, <kbd>⌃⌘I</kbd> | Show or hide the object list, or the inspector |
 | <kbd>?</kbd> | Show all keys |
 
 ## Render from the command line

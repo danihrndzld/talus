@@ -50,7 +50,9 @@ extension Model {
             halt(); busy(); orthoCentre -= (v.right * dx - v.up * dy) * (2 * orthoScale / height)
         } else {
             let depth = dot((p ?? middle) - v.pos, v.forward), y = ground;
-            navigate { $0.pan(SIMD2(dx, dy), depth: depth, height: height, floor: y) }
+            // the height of the part that the camera would show
+            let part = viewKind == .director ? height / overscan : height
+            navigate { $0.pan(SIMD2(dx, dy), depth: depth, height: part, floor: y) }
         }
     }
     func zoom(_ k: Float, toward p: V3? = nil) {
@@ -84,8 +86,9 @@ extension Model {
         if viewKind.isOrtho {
             n.centre = c; n.scale = r * 1.3
         } else {
-            let v = view(1); var f = v.forward; f.y = min(f.y, -0.15); f = normalize(f);
-            var k = Camera(); k.v = n.eye; k.v.pos = c - f * r / sin(atan(v.scale)) * 1.15; k.look(at: c); n.eye = k.v;
+            var f = view(1).forward; f.y = min(f.y, -0.15); f = normalize(f);
+            var k = Camera(); k.v = n.eye; k.v.pos = c - f * r / sin(max(1, n.eye.fov) * deg / 2) * 1.15; k.look(at: c);
+            n.eye = k.v;
             if !(viewKind == .camera && cameraFollows) { n.kind = .director }
         }; go(n)
     }
@@ -133,7 +136,7 @@ extension Model {
         }; let v = director; halt(); trail.leave(place); viewKind = .camera
         edit("Place Camera") {
             $0.camera.target = nil; $0.camera.followPath = nil; $0.camera.v = v
-        }; note = Note("The camera is here now")
+        }
     }
     func recall(_ i: Int) {
         guard let v = scene.savedCameras[i] else {
@@ -141,22 +144,31 @@ extension Model {
         }; var n = place; n.eye = v; n.kind = viewKind == .camera && cameraFollows ? .camera : .director; go(n)
     }
     func store(_ i: Int) {
-        let v = eye; edit("Save View") { $0.savedCameras[i] = v }; note = Note("Saved as view \(i + 1)")
+        let v = eye; edit("Save View") { $0.savedCameras[i] = v };
+        note = Note("Saved as View \(i + 1). Press ⌥\(i + 1) to return.")
     }
 }
 
 // MARK: controls on the picture
-/// What the view shows, and whether moving it moves the camera.
+/// What the view shows. It is also the menu that changes it.
 struct ViewLabel: View {
     @ObservedObject var model: Model
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: model.viewKind.symbol).foregroundStyle(.secondary).accessibilityHidden(true);
-            Text(model.viewKind.rawValue).fontWeight(.medium);
-            if !model.viewKind.isOrtho {
-                Text("\(Int((12 / model.view(1).scale).rounded())) mm").foregroundStyle(.secondary)
-                    .monospacedDigit().help("Focal length on a 35 mm camera")
-            }
+        HStack(spacing: 2) {
+            Menu {
+                ViewItems(model: model)
+            } label: {
+                Label {
+                    Text(model.viewKind.rawValue)
+                        + Text(
+                            model.viewKind.isOrtho
+                                ? "" : "  \(Int((12 / tan(max(1, model.eye.fov) * deg / 2)).rounded())) mm"
+                        ).foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: model.viewKind.symbol)
+                }.labelStyle(.titleAndIcon)
+            }.menuStyle(.button).buttonStyle(.borderless).fixedSize().padding(.horizontal, 6)
+                .help("Choose the view and how it is drawn")
             if model.viewKind == .camera {
                 IconButton(
                     model.cameraFollows
@@ -165,34 +177,23 @@ struct ViewLabel: View {
                     model.cameraFollows ? "lock.open.fill" : "lock.fill"
                 ) { model.cameraFollows.toggle() }.foregroundStyle(model.cameraFollows ? Color.orange : .secondary)
             }
-        }.font(.system(size: 12)).frame(height: 28).padding(.leading, 10)
-            .padding(.trailing, model.viewKind == .camera ? 2 : 10).modifier(Quiet())
+        }.monospacedDigit().padding(.horizontal, 6).frame(height: 32).glass(Capsule())
     }
 }
-/// Frame, back and camera, under the right hand corner of the picture.
+/// Back, frame and camera, under the right hand corner of the picture.
 struct ViewButtons: View {
     @ObservedObject var model: Model
     var body: some View {
-        HStack(spacing: 0) {
-            IconButton("Previous view (⌘[)", "arrow.uturn.backward") { model.back() };
+        HStack(spacing: 2) {
+            IconButton("Previous view (⌘[)", "chevron.backward") { model.back() };
             IconButton("Frame the selection (F)", "viewfinder") { model.frame() };
-            if model.viewKind == .camera {
-                IconButton("Perspective view (⌘2)", "cube.transparent") { model.see(.director) }
-            } else {
+            if model.viewKind != .camera {
                 IconButton("See through the camera (⌘1)", "video") { model.see(.camera) }
             }
             if model.viewKind == .director {
                 IconButton("Put the camera here (⌥⌘0)", "video.badge.checkmark") { model.placeCamera() }
             }
-        }.padding(.horizontal, 3).frame(height: 30).modifier(Quiet())
-    }
-}
-/// Lies back until the pointer comes.
-private struct Quiet: ViewModifier {
-    @State private var hover = false
-    func body(content: Content) -> some View {
-        content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .opacity(hover ? 1 : 0.7).onHover { hover = $0 }.animation(.easeOut(duration: 0.15), value: hover)
+        }.padding(.horizontal, 6).frame(height: 32).glass(Capsule())
     }
 }
 /// The directions of the scene. Drag it to orbit, or click an end to look along that axis.
@@ -229,7 +230,7 @@ struct AxisBall: View {
                     c.draw(Text(e.name).font(.system(size: 9, weight: .bold)).foregroundStyle(.white), at: q.at)
                 }
             }
-        }.frame(width: Self.side, height: Self.side).background(.regularMaterial, in: Circle()).contentShape(Circle())
+        }.frame(width: Self.side, height: Self.side).glass(Circle()).contentShape(Circle())
             .gesture(
                 DragGesture(minimumDistance: 0).onChanged { d in
                     if last == nil && hypot(d.translation.width, d.translation.height) < 3 { return };
@@ -253,8 +254,8 @@ struct Hints: View {
                 : fingersPan
                     ? "Right-drag: orbit   ·   Two fingers: pan   ·   Wheel or pinch: closer   ·   F: frame"
                     : "Right-drag or two fingers: orbit   ·   ⇧: pan   ·   Wheel or pinch: closer   ·   F: frame"
-        ).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 10).frame(height: 22)
-            .background(.regularMaterial, in: Capsule()).allowsHitTesting(false)
+        ).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 12).frame(height: 24)
+            .glass(Capsule()).allowsHitTesting(false)
             .opacity(run.result == nil || run.running ? 1 : 0)
     }
 }

@@ -32,9 +32,7 @@ final class ViewportView: NSView {
         model = m; super.init(frame: .zero); wantsLayer = true;
         card.backgroundColor = NSColor(white: 0.13, alpha: 1).cgColor; card.shadowOpacity = 0.3; card.shadowRadius = 12;
         card.shadowOffset = CGSize(width: 0, height: 4); layer?.addSublayer(card);
-        for l in [card, picture, final] {
-            l.cornerRadius = Self.corner; l.cornerCurve = .continuous
-        }; picture.masksToBounds = true; final.masksToBounds = true; picture.contentsGravity = .resize;
+        picture.masksToBounds = true; final.masksToBounds = true; picture.contentsGravity = .resize;
         picture.magnificationFilter = .linear; layer?.addSublayer(picture); final.contentsGravity = .resizeAspect;
         final.minificationFilter = .trilinear; layer?.addSublayer(final);
         bar.backgroundColor = NSColor.controlAccentColor.cgColor; bar.cornerRadius = 1.5; bar.anchorPoint = .zero;
@@ -44,7 +42,6 @@ final class ViewportView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }; override var acceptsFirstResponder: Bool { true }
-    static let corner: CGFloat = 8
     override var wantsUpdateLayer: Bool { true }
     /// The space around the picture follows the light or dark look of the Mac.
     override func updateLayer() {
@@ -53,8 +50,12 @@ final class ViewportView: NSView {
     }
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
     override func layout() { super.layout(); overlay.frame = bounds; refresh() }
-    /// Where the picture sits: the document's proportions fitted into the view.
+    /// Where the picture sits. The camera shows the proportions of the document, and the other views fill the window.
     var area: CGRect {
+        model.viewKind == .camera || model.run.showing ? frameArea : bounds
+    }
+    private var frameArea: CGRect {
+        guard bounds.width > 64, bounds.height > 64 else { return bounds };
         let a = CGFloat(max(1, model.scene.render.width)) / CGFloat(max(1, model.scene.render.height)),
             b = bounds.insetBy(dx: 16, dy: 16)
         ; let w = min(b.width, b.height * a), h = w / a;
@@ -62,15 +63,12 @@ final class ViewportView: NSView {
     }
     var size: SIMD2<Float> { SIMD2(Float(area.width), Float(area.height)) }
     func refresh() {
-        overlay.needsDisplay = true; let r = area; CATransaction.begin(); CATransaction.setDisableActions(true);
+        overlay.needsDisplay = true; let r = area; model.overscan = Float(bounds.height / max(1, frameArea.height));
+        CATransaction.begin(); CATransaction.setDisableActions(true);
         card.frame = r;
-        card.shadowPath = CGPath(
-            roundedRect: card.bounds, cornerWidth: min(Self.corner, r.width / 2),
-            cornerHeight: min(Self.corner, r.height / 2),
-            transform: nil);
+        card.shadowPath = CGPath(rect: card.bounds, transform: nil);
         picture.frame = r; picture.isHidden = model.display == .wire || !model.livePreview
         let run = model.run; final.isHidden = !run.showing || run.image == nil; final.contents = run.image;
-        final.cornerRadius = run.part == nil ? Self.corner : 0;
         final.backgroundColor = run.part == nil ? NSColor(white: 0.13, alpha: 1).cgColor : nil;
         final.frame =
             run.part.map {
@@ -80,7 +78,8 @@ final class ViewportView: NSView {
             } ?? r
         bar.isHidden = !run.running; CATransaction.commit();
         if run.running {
-            bar.frame = CGRect(x: r.minX, y: r.maxY + 6, width: max(3, r.width * run.fraction), height: 3)
+            bar.frame = CGRect(
+                x: r.minX, y: min(r.maxY + 6, bounds.maxY - 4), width: max(3, r.width * run.fraction), height: 3)
         }
         window?.invalidateCursorRects(for: self);
         if run.showing && run.image != nil && run.part == nil { live.stop(); last = nil; return }
@@ -129,7 +128,7 @@ final class ViewportView: NSView {
     }
     private func drawOverlay() {
         let s = model.shown, w = s.worlds(), v = model.view(size.x / size.y), a = area;
-        NSBezierPath(roundedRect: a, xRadius: Self.corner, yRadius: Self.corner).addClip();
+        NSBezierPath(rect: a).addClip();
         defer { drawTop(a) }; if model.run.showing && model.run.image != nil { return }
         func pt(_ p: V3) -> CGPoint? {
             v.project(p, size).map { CGPoint(x: CGFloat($0.x) + a.minX, y: CGFloat($0.y) + a.minY) }
@@ -585,7 +584,10 @@ final class ViewportView: NSView {
                 model.region = nil; model.note = nil
             }
         }
-        if again && !moved { behind() }; marquee = nil; readout = nil; drag = .none; overlay.needsDisplay = true
+        if again && !moved { behind() }; marquee = nil; readout = nil; drag = .none; overlay.needsDisplay = true;
+        if !moved && e.modifierFlags.contains(.control) {
+            NSMenu.popUpContextMenu(menu(at: convert(e.locationInWindow, from: nil)), with: e, for: self)
+        }
     }
     /// A click on what is already selected goes to the object behind it, and after the last one to the first.
     private func behind() {
@@ -734,16 +736,14 @@ final class ViewportView: NSView {
             case "f": model.frame(all: big > 1);
             case "g": model.guides.toggle();
             case "c": model.drawRegion();
-            case "?": model.showKeys.toggle();
+            case "?": model.showKeys = true;
             default: super.keyDown(with: e)
             }
         }
     }
     /// Closes the nearest thing first.
     private func escape() {
-        if model.showKeys {
-            model.showKeys = false
-        } else if model.drawingRegion {
+        if model.drawingRegion {
             model.drawingRegion = false; model.region = nil; model.note = nil; drag = .none
         } else if model.run.showing {
             model.run.showing = false

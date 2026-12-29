@@ -4,9 +4,6 @@ import TalusCore
 import simd
 
 extension UTType { static let talus = UTType(exportedAs: "app.talus.scene") }
-enum Room: String, CaseIterable, Identifiable {
-    case create = "Create", edit = "Edit", sky = "Sky"; var id: String { rawValue }
-}
 enum Tool: String, CaseIterable, Identifiable {
     case move = "Move", rotate = "Rotate", scale = "Scale"; var id: String { rawValue };
     var symbol: String {
@@ -24,8 +21,7 @@ enum ViewKind: String, CaseIterable, Identifiable {
     var symbol: String { self == .camera ? "video" : self == .director ? "cube.transparent" : "square.dashed" }
 }
 enum Display: String, CaseIterable, Identifiable {
-    case render = "Rendered", both = "Rendered + Wireframe", wire = "Wireframe"; var id: String { rawValue }
-    var short: String { self == .both ? "Both" : rawValue }
+    case render = "Rendered", both = "Rendered With Wireframe", wire = "Wireframe"; var id: String { rawValue }
 }
 enum Lab: String, Identifiable {
     case terrain, material, sky, mesh, motion, pictures, options, movie, replicate, randomize, summary;
@@ -40,13 +36,16 @@ final class Model: ReferenceFileDocument {
     /// The scene at the current time, which is what every view draws and edits.
     @Published private(set) var shown: Scene
     @Published var selection = Set<UUID>() { didSet { if selection != oldValue { touched() } } }
-    @Published var room = Room.create; @Published var tool = Tool.move; @Published var lab: Lab?;
+    @Published var tab = Tab.object; @Published var sidebar = true; @Published var tool = Tool.move;
+    @Published var lab: Lab?;
     @Published var viewKind = ViewKind.camera { didSet { touched() } };
     @Published var display = Display(rawValue: Prefs.kept("display", "")) ?? .both {
         didSet { Prefs.d.set(display.rawValue, forKey: "display"); touched() }
     }; @Published var mode = RenderMode.beauty { didSet { touched() } }
     @Published var director = CameraValues() { didSet { touched() } }; @Published var orthoCentre = V3(0, 10, 0);
     @Published var orthoScale: Float = 90
+    /// How much more the perspective view shows than the camera, because it fills the window. The part that both show has the same size in both.
+    var overscan: Float = 1
     /// Whether moving the view in the camera view moves the camera too.
     @Published var cameraFollows = false
     /// True while the view moves and until just after.
@@ -65,6 +64,10 @@ final class Model: ReferenceFileDocument {
         didSet { Prefs.d.set(livePreview, forKey: "livePreview") }
     }; @Published var solo = false { didSet { touched() } }
     @Published var guides = Prefs.kept("guides", false) { didSet { Prefs.d.set(guides, forKey: "guides") } };
+    @Published var inspector = Prefs.kept("inspector", true) {
+        didSet { Prefs.d.set(inspector, forKey: "inspector") }
+    }
+    /// Asks the window to open the list of keys.
     @Published var showKeys = false; @Published var showHistory = false; @Published var historyChanged = 0
     /// The part of the picture to render, in 0...1 of its width and height, and whether the user is drawing it now.
     @Published var region: CGRect?; @Published var drawingRegion = false
@@ -466,7 +469,8 @@ final class Model: ReferenceFileDocument {
     func view(_ aspect: Float) -> Viewpoint {
         switch viewKind {
         case .camera: return Viewpoint(shown.camera)
-        case .director: var c = Camera(); c.v = director; return Viewpoint(c)
+        case .director:
+            var c = Camera(); c.v = director; var v = Viewpoint(c); v.scale *= overscan; return v
         default:
             let (f, u): (V3, V3) =
                 switch viewKind {
@@ -485,7 +489,7 @@ final class Model: ReferenceFileDocument {
     /// Leaves a flat view for perspective, looking the same way at the same place.
     func leaveFlat() {
         let v = view(1); var c = Camera(); c.v = director; c.v.bank = 0;
-        c.v.pos = orthoCentre - v.forward * orthoScale / tan(c.v.fov * deg / 2); c.look(at: orthoCentre);
+        c.v.pos = orthoCentre - v.forward * orthoScale / (tan(c.v.fov * deg / 2) * overscan); c.look(at: orthoCentre);
         if abs(v.forward.y) > 0.99 { c.v.yaw = 0; c.v.pitch = v.forward.y < 0 ? -89 : 89 };
         trail.leave(place); director = c.v; viewKind = .director
     }

@@ -8,7 +8,7 @@ enum Prefs {
     static let d = UserDefaults.standard
     static func setup() {
         d.register(defaults: [
-            "autosave": true, "renderScale": 1.0, "panels": true, "saveFormat": "png", "movieSamples": 4,
+            "autosave": true, "renderScale": 1.0, "saveFormat": "png", "movieSamples": 4,
             "movieScale": 1.0,
         ])
     }

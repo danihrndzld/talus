@@ -5,6 +5,16 @@ import TalusCore
 enum Size {
     static let label: CGFloat = 96, number: CGFloat = 56, bar: CGFloat = 44, button: CGFloat = 32, margin: CGFloat = 16
 }
+extension View {
+    /// The surface of a control that floats over the picture.
+    @ViewBuilder func glass(_ shape: some Shape) -> some View {
+        if #available(macOS 26, *) {
+            glassEffect(.regular, in: shape)
+        } else {
+            background(.regularMaterial, in: shape).shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+        }
+    }
+}
 /// One setting: its name in a column of fixed width, and its control in the space that is left.
 struct Row<C: View>: View {
     let label: String
@@ -46,22 +56,6 @@ struct ToolStyle: ButtonStyle {
             if on { return .accentColor.opacity(0.18) }
             return .primary.opacity(c.isPressed ? 0.14 : hover && enabled ? 0.07 : 0)
         }
-    }
-}
-/// An icon in a bar. Its name shows when the pointer rests on it.
-struct ToolButton: View {
-    let name: String, icon: Image
-    var on = false, height = Size.button
-    let act: () -> Void
-    init(_ n: String, _ i: Image, on: Bool = false, height: CGFloat = Size.button, _ a: @escaping () -> Void) {
-        name = n
-        icon = i
-        self.on = on
-        self.height = height
-        act = a
-    }
-    var body: some View {
-        Button(action: act) { icon }.buttonStyle(ToolStyle(on: on, height: height)).help(name).accessibilityLabel(name)
     }
 }
 /// A preview with its name, for every library.
