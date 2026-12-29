@@ -304,10 +304,7 @@ public enum Presets {
                     "Snow Peak",
                     { s in
                         one(.terrain, "Snow Peak", "Snowcap", V3(120, 55, 120), y: 27) { o, _ in
-                            o.terrain = {
-                                var t = Terrain.make(.mountains, seed: s); t.hydraulic(drops: 40000, seed: s);
-                                t.normalize(to: 0.95); return t
-                            }()
+                            o.terrain = .erodedMountains(drops: 40000, seed: s)
                         }
                     }
                 ),
