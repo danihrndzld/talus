@@ -37,7 +37,7 @@ struct Vec: View {
     private static let axes = ["X", "Y", "Z"]
     var body: some View {
         Row(label) {
-            HStack(spacing: 3) {
+            HStack(spacing: 2) {
                 ForEach(0..<3, id: \.self) { i in
                     Scrub(
                         label: Self.axes[i],
@@ -55,7 +55,7 @@ struct Vec: View {
                         },
                         format: .number.precision(.fractionLength(0...(abs(v[i]) < 10 ? 2 : abs(v[i]) < 100 ? 1 : 0)))
                     ).labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
-                        .font(.system(size: 12).monospacedDigit()).help("\(v[i])").accessibilityLabel(
+                        .font(.system(size: 11).monospacedDigit()).help("\(v[i])").accessibilityLabel(
                             "\(label) \(Self.axes[i])")
                 }
             }
@@ -206,6 +206,11 @@ enum Stage {
             m.use(0, t, [.diffuseColor, .ambientColor]); m.v.diffusion = 0; m.v.ambience = 1
         }; s.objects = [o]; s.sky.mode = 3; s.sky.v.ambient = V3(1, 1, 1); s.sky.v.hazeAmount = 0;
         s.camera.v.pos = V3(0, 0, -40); s.camera.v.pitch = 0; s.camera.v.fov = 2 * atan(Float(0.25)) / deg; return s
+    }
+    static func land(_ f: LandForm) -> Scene {
+        var s = Scene(), o = Object(.terrain, "l", Xform(scale: V3(40, f == .hills || f == .dunes ? 20 : 14, 40)));
+        o.terrain = .make(f, n: 96, seed: 4); o.material = Presets.materials[0].items[0]; s.objects = [o];
+        s = object(s); s.camera.v.fov = 24; return s
     }
     static func sky(_ k: Sky) -> Scene {
         var s = Scene.starter(); s.sky = k; s.camera.v.pitch = 12; s.camera.v.fov = 80;

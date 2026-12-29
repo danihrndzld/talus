@@ -853,8 +853,7 @@ struct SkyLibrary: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading) {
-                if !mine.items.isEmpty { Text("My Skies").font(.headline); grid(mine.items.map { ($0.value, $0.id) }) };
-                Text("Skies").font(.headline); grid(Presets.skies.map { ($0, nil) });
+                SkyGrid(model: model)
                 HStack {
                     Button("Add Current") { mine.add(model.shown.sky.name, model.shown.sky) };
                     Button("Import…") { Files.importPresets(model) };
@@ -862,6 +861,16 @@ struct SkyLibrary: View {
                 }
             }.padding()
         }.frame(width: 440, height: 420)
+    }
+}
+/// Your own skies and the ones that come with Talus.
+struct SkyGrid: View {
+    @ObservedObject var model: Model; @ObservedObject private var mine = Libraries.skies
+    var body: some View {
+        VStack(alignment: .leading) {
+            if !mine.items.isEmpty { Text("My Skies").font(.headline); grid(mine.items.map { ($0.value, $0.id) }) };
+            Text("Skies").font(.headline); grid(Presets.skies.map { ($0, nil) })
+        }
     }
     func grid(_ l: [(Sky, UUID?)]) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 12)], spacing: 14) {

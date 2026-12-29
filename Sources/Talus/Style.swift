@@ -83,6 +83,7 @@ struct Tile: View {
                     .padding(-3).opacity(chosen ? 1 : 0)
             }.shadow(color: .black.opacity(hover ? 0.25 : 0), radius: 4, y: 2).scaleEffect(hover && !still ? 1.04 : 1)
             Text(name).font(.system(size: 11)).foregroundStyle(chosen ? .primary : .secondary).lineLimit(1)
+                .minimumScaleFactor(0.85)
         }.frame(width: size).contentShape(Rectangle()).onHover { hover = $0 }
             .animation(.easeOut(duration: 0.15), value: hover).accessibilityElement(children: .combine)
             .accessibilityAddTraits(chosen ? .isSelected : [])

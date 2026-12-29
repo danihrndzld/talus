@@ -99,7 +99,7 @@ struct SkyLab: View {
                         Button("Add to Library") { Libraries.skies.add(model.shown.sky.name, model.shown.sky) };
                         Button("Randomize") { model.edit("Randomize Sky") { SkyTools.randomize(&$0.sky) } };
                         Button("Undo") { model.undo?.undo() }
-                    }; Spacer()
+                    }; Divider().padding(.vertical, 4); ScrollView { SkyGrid(model: model).padding(3) }
                 }.padding()
                 VStack {
                     Picker("Section", selection: $tab) {
@@ -137,6 +137,7 @@ struct MaterialLab: View {
     @ObservedObject var model: Model; @State private var m: Material; @State private var shape = Kind.sphere
     init(model: Model) { self.model = model; _m = State(initialValue: model.primary?.material ?? Material()) }
     static let names = ["A", "B", "C", "D"]
+    var textured: [Int] { m.slots.indices.filter { m.slots[$0] != nil } }
     var body: some View {
         SheetFrame(
             title: "Materials Lab", width: 1000, height: 700, cancel: { model.lab = nil },
@@ -169,14 +170,23 @@ struct MaterialLab: View {
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .top, spacing: 8) { ForEach(0..<4, id: \.self) { slot($0) } }
+                        HStack(alignment: .top, spacing: 8) {
+                            ForEach(textured, id: \.self) { slot($0) };
+                            if let i = m.slots.firstIndex(where: { $0 == nil }) {
+                                Button("Add Texture", systemImage: "plus") {
+                                    m.slots[i] = TexSlot(Presets.textures[0].items[0])
+                                }.frame(maxWidth: .infinity, alignment: textured.isEmpty ? .leading : .center)
+                            }
+                        }
                         Text(
-                            "Each channel uses its value or colour unless a texture is chosen. Choose A and B to mix them by altitude, or A, B and C to mix A and B by the alpha of C."
+                            textured.isEmpty
+                                ? "Add a texture to let it drive the channels below."
+                                : "Each channel uses its value or colour unless a texture is chosen. Choose A and B to mix them by altitude, or A, B and C to mix A and B by the alpha of C."
                         ).font(.caption).foregroundStyle(.secondary)
                         Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 5) {
                             GridRow {
                                 Text("Channel"); Text("Value or colour");
-                                ForEach(0..<4, id: \.self) { Text(Self.names[$0]) }
+                                ForEach(textured, id: \.self) { Text(Self.names[$0]) }
                             }.foregroundStyle(.secondary);
                             Text("Colour").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
                             ForEach(Channel.allCases.filter(\.isColor)) { row($0) };
@@ -220,7 +230,7 @@ struct MaterialLab: View {
                     }, c.range
                 ).frame(width: 300)
             }
-            ForEach(0..<4, id: \.self) { i in
+            ForEach(textured, id: \.self) { i in
                 Toggle(
                     "",
                     isOn: Binding {
@@ -228,7 +238,7 @@ struct MaterialLab: View {
                     } set: { on in
                         m.sources[c.rawValue] = on ? m.sources[c.rawValue] | 1 << i : m.sources[c.rawValue] & ~(1 << i)
                     }
-                ).labelsHidden().disabled(m.slots[i] == nil).accessibilityLabel(
+                ).labelsHidden().accessibilityLabel(
                     "\(c.label) uses texture \(Self.names[i])")
             }
         }
@@ -263,9 +273,6 @@ struct MaterialLab: View {
                         Button("Remove Texture") { m.slots[i] = nil }
                     }
                 }
-            } else {
-                Button("Add Texture") { m.slots[i] = TexSlot(Presets.textures[0].items[0]) }.frame(
-                    maxWidth: .infinity, minHeight: 100)
             }
         }.frame(maxWidth: .infinity)
     }
@@ -423,42 +430,42 @@ struct TerrainLab: View {
     }
     var body: some View {
         SheetFrame(
-            title: "Terrain Editor", width: 1120, height: 720, cancel: { model.lab = nil },
+            title: "Terrain Editor", width: 1140, height: 760, cancel: { model.lab = nil },
             done: {
                 let v = t; model.edit("Edit Terrain") { s in if let id { s[id]?.terrain = v } }; model.lab = nil
             }
         ) {
             HStack(alignment: .top, spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Num("Amount", $amount);
-                        ForEach(TerrainTool.sections, id: \.0) { n, l in
-                            Text(n).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
-                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
-                                ForEach(l) { k in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Section2("New Land") {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 10)], spacing: 12) {
+                                ForEach(LandForm.allCases) { f in
                                     Button {
-                                        act { $0.apply(k, amount: amount, seed: .random(in: 1...99999)) }
+                                        act { make(f, &$0) }
                                     } label: {
-                                        Text(k.rawValue).lineLimit(1).frame(maxWidth: .infinity)
-                                    }
-                                }
-                            }
-                        }; Text("New land").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
-                            ForEach(LandForm.allCases) { f in
-                                Button {
-                                    act {
-                                        let n = $0.n, old = $0; $0 = .make(f, n: n, seed: .random(in: 1...99999));
-                                        $0.solid = old.solid; $0.lattice = old.lattice; $0.clipLow = old.clipLow;
-                                        $0.clipHigh = old.clipHigh
-                                    }
-                                } label: {
-                                    Text(f.rawValue).lineLimit(1).frame(maxWidth: .infinity)
+                                        Tile(f.rawValue, "land" + f.rawValue, 62) { Stage.land(f) }
+                                    }.buttonStyle(.plain)
                                 }
                             }
                         }
-                    }.padding()
-                }.frame(width: 280); Divider()
+                        Num("Strength", $amount).padding(.top, 12)
+                            .help("How much the effects below change the land")
+                        ForEach(TerrainTool.sections, id: \.0) { n, l in
+                            Section2(n, open: n == "Generate" || n == "Shape") {
+                                LazyVGrid(
+                                    columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible())], spacing: 2
+                                ) {
+                                    ForEach(l) { k in
+                                        EffectButton(tool: k) {
+                                            act { $0.apply(k, amount: amount, seed: .random(in: 1...99999)) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }.padding(.horizontal, Size.margin).padding(.bottom, Size.margin)
+                }.frame(width: 320); Divider()
                 VStack(spacing: 8) {
                     HeightCanvas(t: $t, colour: colour) { p, began in
                         if began { past.append(t); if past.count > 40 { past.removeFirst() } };
@@ -466,9 +473,7 @@ struct TerrainLab: View {
                             at: p, radius: radius, softness: soft, flow: flow, level: level, mode: mode,
                             original: original.n == t.n ? original.h : nil)
                     }.aspectRatio(1, contentMode: .fit)
-                    Picker("Brush", selection: $mode) {
-                        ForEach(Terrain.PaintMode.allCases) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.segmented).labelsHidden();
+                    BrushPicker(mode: $mode).padding(.vertical, 4);
                     HStack {
                         Num("Brush size", $radius, 0.005...0.5); Num("Softness", $soft)
                     };
@@ -535,6 +540,11 @@ struct TerrainLab: View {
                 }.frame(width: 320)
             }
         }
+    }
+    /// New heights; the outline and the other settings stay.
+    func make(_ f: LandForm, _ t: inout Terrain) {
+        let old = t; t = .make(f, n: old.n, seed: .random(in: 1...99999)); t.solid = old.solid; t.lattice = old.lattice;
+        t.clipLow = old.clipLow; t.clipHigh = old.clipHigh
     }
     func combine(_ t: inout Terrain) {
         guard let p = picture?.resized(t.n) else { return };
@@ -743,7 +753,7 @@ struct SummarySheet: View {
 // MARK: motion
 struct MotionLab: View {
     @ObservedObject var model: Model; @State private var track: UUID?;
-    @State private var boards: [(Double, CGImage)] = []; @State private var frames = 12
+    @State private var boards: [(Double, CGImage)] = []; @State private var frames = 12; @State private var drawing = 0
     var length: Double { max(0.01, model.scene.timeline.duration) }
     func name(_ t: Track) -> String {
         "\(t.object.flatMap { model.scene[$0]?.name } ?? "Scene") · \(t.keys.kind.rawValue)"
@@ -784,7 +794,7 @@ struct MotionLab: View {
                                         Rectangle().fill(Color.accentColor).frame(width: 1).position(
                                             x: model.time / length * g.size.width, y: g.size.height / 2)
                                     }
-                                }.frame(height: 20)
+                                }.frame(height: 28)
                             }.tag(t.id)
                         }
                     }.overlay {
@@ -796,7 +806,8 @@ struct MotionLab: View {
                     }
                     HStack {
                         Text("Storyboard").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary);
-                        Stepper("\(frames) frames", value: $frames, in: 4...60, step: 4); Button("Draw") { draw() }
+                        Stepper("\(frames) frames", value: $frames, in: 4...60, step: 4);
+                        Button("Draw Again") { drawing += 1 }
                     };
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 104))]) {
@@ -804,16 +815,17 @@ struct MotionLab: View {
                                 Button {
                                     model.setTime(boards[i].0)
                                 } label: {
-                                    VStack(spacing: 1) {
+                                    VStack(spacing: 4) {
                                         Image(decorative: boards[i].1, scale: 1).resizable().aspectRatio(
-                                            contentMode: .fit);
+                                            contentMode: .fit
+                                        ).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous));
                                         Text(String(format: "%.2f s", boards[i].0)).font(.caption2)
                                     }
                                 }.buttonStyle(.plain)
                             }
                         }
-                    }.frame(height: 190)
-                }.padding(); Divider()
+                    }.frame(height: 230)
+                }.padding().task(id: "\(frames) \(drawing)") { await draw() }; Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         LivePreview(
@@ -893,17 +905,15 @@ struct MotionLab: View {
             }
         }
     }
-    func draw() {
+    /// Draws the storyboard, and starts over when the number of frames changes.
+    func draw() async {
         let s = model.scene, n = frames, h = max(24, 200 * s.render.height / max(1, s.render.width)); boards = [];
-        Task.detached {
-            for i in 0..<n {
-                let t = s.timeline.duration * Double(i) / Double(max(1, n - 1));
-                if let r = try? Renderer.shared.get().image(
-                    s.at(t), width: 200, height: min(400, h), samples: 3, time: t)
-                {
-                    await MainActor.run { boards.append((t, r)) }
-                }
-            }
+        for i in 0..<n {
+            let t = s.timeline.duration * Double(i) / Double(max(1, n - 1)),
+                r = await Task.detached {
+                    try? Renderer.shared.get().image(s.at(t), width: 200, height: min(400, h), samples: 3, time: t)
+                }.value
+            ; if Task.isCancelled { return }; if let r { boards.append((t, r)) }
         }
     }
 }
