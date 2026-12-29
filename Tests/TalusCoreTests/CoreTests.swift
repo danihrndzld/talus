@@ -29,8 +29,8 @@ final class CoreTests: XCTestCase {
     func testSceneSurvivesSaving() throws {
         var s = Scene.starter(); s.merge(Presets.objects[1].items[0].make(1));
         s.merge(Presets.objects[0].items[0].make(2)); var t = Object(.terrain);
-        t.terrain = .make(.hills, n: 64, seed: 3); s.objects.append(t); s.key("Camera", nil, at: 0);
-        s.key("Terrain", t.id, at: 1)
+        t.terrain = .make(.hills, n: 64, seed: 3); s.objects.append(t); s.key(.camera, nil, at: 0);
+        s.key(.terrain, t.id, at: 1)
         let b = try Scene.load(s.data()); XCTAssertEqual(b.objects.map(\.id), s.objects.map(\.id));
         XCTAssertEqual(b.meshes.values.first?.triangles, s.meshes.values.first?.triangles);
         XCTAssertEqual(b.objects.last!.terrain!.h[900], t.terrain!.h[900], accuracy: 2e-5);
@@ -51,7 +51,7 @@ final class CoreTests: XCTestCase {
     }
     func testKeyframesPathsAndTracking() {
         var s = Scene(); var o = Object(.cube, "c", Xform(pos: .zero)); s.objects = [o];
-        s.key("Transform", o.id, at: 0); s[o.id]!.xf.pos = V3(10, 0, 0); s.key("Transform", o.id, at: 2);
+        s.key(.transform, o.id, at: 0); s[o.id]!.xf.pos = V3(10, 0, 0); s.key(.transform, o.id, at: 2);
         s.timeline.duration = 8
         near(s.at(1)[o.id]!.xf.pos, V3(5, 0, 0)); near(s.at(3)[o.id]!.xf.pos, V3(10, 0, 0)); s[o.id]!.loop = .repeat;
         near(s.at(3)[o.id]!.xf.pos, V3(5, 0, 0)); s[o.id]!.loop = .pendulum;

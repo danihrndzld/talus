@@ -292,7 +292,7 @@
             check(m.scene.objects.count == n0 + 1, "Copy and Paste adds one object"); m.delete();
             check(m.scene.objects.count == n0, "Delete removes it")
             // animation
-            m.selection = [cube]; let a0 = m.shown[cube]!.xf.pos; m.addKey(["Transform"]); m.setTime(3);
+            m.selection = [cube]; let a0 = m.shown[cube]!.xf.pos; m.addKey([.transform]); m.setTime(3);
             m.move(V3(0, 40, 0));
             check(m.scene.timeline.tracks.first?.keys.times.count == 2, "moving a keyed object adds a key");
             m.setTime(1.5); let mid = m.shown[cube]!.xf.pos.y - a0.y;

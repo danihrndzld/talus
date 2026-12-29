@@ -471,7 +471,7 @@ struct ObjectPanel: View {
                     Button("Make Path From Motion") { model.edit("Make Path") { _ = $0.convertMotionToPath(o.id) } }
                         .disabled(
                             !model.scene.timeline.tracks.contains {
-                                $0.object == o.id && $0.keys.label == "Transform" && $0.keys.times.count > 1
+                                $0.object == o.id && $0.keys.kind == .transform && $0.keys.times.count > 1
                             })
                 }
             }

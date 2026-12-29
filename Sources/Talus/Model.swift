@@ -138,9 +138,9 @@ final class Model: ReferenceFileDocument {
     }
     private func keyChanges(_ s: inout Scene, _ before: Scene) {
         let was = Dictionary(before.objects.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
-            tracked = Set(s.timeline.tracks.map { "\($0.object?.uuidString ?? "")\($0.keys.label)" }), auto = autoKey,
+            tracked = Set(s.timeline.tracks.map { "\($0.object?.uuidString ?? "")\($0.keys.kind)" }), auto = autoKey,
             t = time
-        func put(_ kind: String, _ id: UUID?) {
+        func put(_ kind: TrackKind, _ id: UUID?) {
             let has = tracked.contains("\(id?.uuidString ?? "")\(kind)"); guard has || auto else { return }
             if !has && t > 0 {
                 var q = before; q.timeline = s.timeline; q.key(kind, id, at: 0); s.timeline = q.timeline
@@ -151,13 +151,13 @@ final class Model: ReferenceFileDocument {
             if b.xf != o.xf || b.pathPosition != o.pathPosition || b.torusRadius != o.torusRadius
                 || b.terrain?.clipLow != o.terrain?.clipLow || b.terrain?.clipHigh != o.terrain?.clipHigh
             {
-                put("Transform", o.id)
+                put(.transform, o.id)
             }
-            if b.material.v != o.material.v { put("Material", o.id) };
-            if b.light?.v != o.light?.v { put("Light", o.id) }; if b.terrain?.h != o.terrain?.h { put("Terrain", o.id) }
+            if b.material.v != o.material.v { put(.material, o.id) };
+            if b.light?.v != o.light?.v { put(.light, o.id) }; if b.terrain?.h != o.terrain?.h { put(.terrain, o.id) }
         }
-        if s.camera.v != before.camera.v && viewKind != .director && s.camera.v != scene.camera.v { put("Camera", nil) };
-        if s.sky.v != before.sky.v { put("Sky", nil) }
+        if s.camera.v != before.camera.v && viewKind != .director && s.camera.v != scene.camera.v { put(.camera, nil) };
+        if s.sky.v != before.sky.v { put(.sky, nil) }
     }
     func bind<T>(_ k: WritableKeyPath<Scene, T>, _ name: String) -> Binding<T> {
         Binding {
@@ -550,13 +550,13 @@ final class Model: ReferenceFileDocument {
         let f = Double(scene.timeline.fps); time = max(0, min(scene.timeline.duration, (t * f).rounded() / f))
     }
     /// Adds a key for the selection, or for the camera and sky when nothing is selected.
-    func addKey(_ kinds: [String]? = nil) {
+    func addKey(_ kinds: [TrackKind]? = nil) {
         let t = time;
         edit("Add Key") { s in
             if selection.isEmpty {
-                for k in kinds ?? ["Camera", "Sky"] { s.key(k, nil, at: t) }
+                for k in kinds ?? [.camera, .sky] { s.key(k, nil, at: t) }
             } else {
-                for id in selection { for k in kinds ?? ["Transform", "Material"] { s.key(k, id, at: t) } }
+                for id in selection { for k in kinds ?? [.transform, .material] { s.key(k, id, at: t) } }
             }
         }
     }

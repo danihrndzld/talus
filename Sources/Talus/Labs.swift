@@ -741,7 +741,9 @@ struct MotionLab: View {
     @ObservedObject var model: Model; @State private var track: UUID?;
     @State private var boards: [(Double, CGImage)] = []; @State private var frames = 12
     var length: Double { max(0.01, model.scene.timeline.duration) }
-    func name(_ t: Track) -> String { "\(t.object.flatMap { model.scene[$0]?.name } ?? "Scene") · \(t.keys.label)" }
+    func name(_ t: Track) -> String {
+        "\(t.object.flatMap { model.scene[$0]?.name } ?? "Scene") · \(t.keys.kind.rawValue)"
+    }
     var body: some View {
         SheetFrame(title: "Motion Lab", width: 1060, height: 700, done: { model.lab = nil }) {
             HStack(alignment: .top, spacing: 0) {
@@ -859,8 +861,8 @@ struct MotionLab: View {
                         }
                         Divider(); Text("Add key at this time").foregroundStyle(.secondary);
                         HStack {
-                            ForEach(["Camera", "Sky"], id: \.self) { k in
-                                Button(k) {
+                            ForEach([TrackKind.camera, .sky], id: \.self) { k in
+                                Button(k.rawValue) {
                                     let t = model.time; model.edit("Add Key") { $0.key(k, nil, at: t) }
                                 }
                             }
@@ -869,10 +871,10 @@ struct MotionLab: View {
                             Text(o.name);
                             HStack {
                                 ForEach(
-                                    ["Transform", "Material"] + (o.kind == .light ? ["Light"] : [])
-                                        + (o.kind == .terrain ? ["Terrain"] : []), id: \.self
+                                    [TrackKind.transform, .material] + (o.kind == .light ? [.light] : [])
+                                        + (o.kind == .terrain ? [.terrain] : []), id: \.self
                                 ) { k in
-                                    Button(k) {
+                                    Button(k.rawValue) {
                                         let t = model.time; model.edit("Add Key") { $0.key(k, o.id, at: t) }
                                     }
                                 }
