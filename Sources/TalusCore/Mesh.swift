@@ -1,17 +1,28 @@
+import Compression
 import Foundation
 import simd
+
+/// Decompresses data from a file, and stops as soon as it grows past `limit` bytes.
+func inflate(_ d: Data, limit: Int) throws -> Data {
+    guard !d.isEmpty else { return d }
+    var at = d.startIndex, out = Data(); let f = try InputFilter<Data>(.decompress, using: .lzfse) { n in let e = min(at + n, d.endIndex); defer { at = e }; return at < e ? d[at..<e] : nil }
+    while let part = try f.readData(ofLength: 1 << 16), !part.isEmpty { out.append(part); if out.count > limit { throw CocoaError(.fileReadTooLarge) } }
+    return out
+}
 
 public struct Mesh: Codable, Equatable {
     public var positions: [V3] = [], normals: [V3] = [], uvs: [SIMD2<Float>] = [], triangles: [UInt32] = [], smooth = true
     public init() {}
     enum CodingKeys: CodingKey { case p, n, u, t, smooth }
     static func pack(_ f: [Float]) -> Data { let d = f.withUnsafeBytes { Data($0) }; return (try? (d as NSData).compressed(using: .lzfse) as Data) ?? d }
-    static func unpack(_ d: Data) throws -> [Float] { let r = d.isEmpty ? d : try (d as NSData).decompressed(using: .lzfse) as Data; return r.withUnsafeBytes { b in (0..<b.count / 4).map { b.loadUnaligned(fromByteOffset: $0 * 4, as: Float.self) } } }
+    /// shortcut: the limit is per array (44 million triangles), so a file with many meshes can still use a lot of memory; share one budget per scene if that matters.
+    static let maxBytes = 512 << 20
+    static func unpack(_ d: Data) throws -> [Float] { let r = try inflate(d, limit: maxBytes); return r.withUnsafeBytes { b in (0..<b.count / 4).map { b.loadUnaligned(fromByteOffset: $0 * 4, as: Float.self) } } }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self), p = try Self.unpack(c.decode(Data.self, forKey: .p)), n = try Self.unpack(c.decode(Data.self, forKey: .n)), u = try Self.unpack(c.decode(Data.self, forKey: .u))
         positions = stride(from: 0, to: p.count - p.count % 3, by: 3).map { V3(p[$0], p[$0 + 1], p[$0 + 2]) }; normals = stride(from: 0, to: n.count - n.count % 3, by: 3).map { V3(n[$0], n[$0 + 1], n[$0 + 2]) }; uvs = stride(from: 0, to: u.count - u.count % 2, by: 2).map { SIMD2(u[$0], u[$0 + 1]) }
         triangles = try Self.unpack(c.decode(Data.self, forKey: .t)).map(\.bitPattern); smooth = try c.decode(Bool.self, forKey: .smooth)
-        guard triangles.count % 3 == 0, triangles.allSatisfy({ Int($0) < positions.count }) else { throw DecodingError.dataCorruptedError(forKey: .t, in: c, debugDescription: "Mesh refers to missing vertices") }
+        guard positions.allSatisfy({ length($0).isFinite }), triangles.count % 3 == 0, triangles.allSatisfy({ Int($0) < positions.count }) else { throw DecodingError.dataCorruptedError(forKey: .t, in: c, debugDescription: "Mesh has missing or invalid vertices") }
     }
     public func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self); try c.encode(Self.pack(positions.flatMap { [$0.x, $0.y, $0.z] }), forKey: .p); try c.encode(Self.pack(normals.flatMap { [$0.x, $0.y, $0.z] }), forKey: .n); try c.encode(Self.pack(uvs.flatMap { [$0.x, $0.y] }), forKey: .u); try c.encode(Self.pack(triangles.map { Float(bitPattern: $0) }), forKey: .t); try c.encode(smooth, forKey: .smooth)
@@ -72,7 +83,7 @@ struct BVH {
         while let (ni, a, b, depth) = stack.popLast() {
             var L = V3(repeating: .infinity), H = -L, cl = L, ch = H; for k in a..<b { let i = Int(order[k]); L = simd_min(L, lo[i]); H = simd_max(H, hi[i]); let c = lo[i] + hi[i]; cl = simd_min(cl, c); ch = simd_max(ch, c) }
             let e = ch - cl, ax = e.x > e.y ? (e.x > e.z ? 0 : 2) : (e.y > e.z ? 1 : 2)
-            // depth cap keeps the GPU traversal stack (48 entries) safe
+            // the depth cap keeps both GPU traversal stacks (`st[48]` in Talus.metal) from overflowing
             if b - a <= leaf || (e[ax] <= 0 && b - a <= 32) || depth > 40 { nodes[ni] = (L, H, UInt32(a), UInt32(b - a)); continue }
             var mid = (a + b) / 2
             if e[ax] > 0 { let B = 12; var cnt = [Int](repeating: 0, count: B), bl = [V3](repeating: V3(repeating: .infinity), count: B), bh = [V3](repeating: V3(repeating: -.infinity), count: B); func bin(_ i: Int) -> Int { min(B - 1, Int((lo[i][ax] + hi[i][ax] - cl[ax]) / e[ax] * Float(B))) }

@@ -29,6 +29,19 @@ final class CoreTests: XCTestCase {
     }
     func testTerrainTools() { let t = Terrain.make(.mountains, n: 96, seed: 2); for k in TerrainTool.allCases { var u = t; u.apply(k, seed: 3); XCTAssertTrue(u.h.allSatisfy { $0 >= 0 && $0 <= 1 }, k.rawValue); XCTAssertNotEqual(u.h, t.h, k.rawValue) }; var i = t; i.apply(.invert); i.apply(.invert); XCTAssertEqual(i.h[500], t.h[500], accuracy: 1e-5); XCTAssertEqual(t.resized(192).sample(0.4, 0.6), t.sample(0.4, 0.6), accuracy: 0.03) }
     func testBVHKeepsEveryTriangle() { let m = Mesh.stone(seed: 4); var lo = [V3](), hi = [V3](); for t in stride(from: 0, to: m.triangles.count, by: 3) { let p = (0..<3).map { m.positions[Int(m.triangles[t + $0])] }; lo.append(simd_min(p[0], simd_min(p[1], p[2]))); hi.append(simd_max(p[0], simd_max(p[1], p[2]))) }; let b = BVH(lo: lo, hi: hi); XCTAssertEqual(b.order.sorted(), (0..<Int32(lo.count)).map { $0 }); XCTAssertEqual(b.nodes.reduce(0) { $0 + Int($1.count) }, lo.count) }
+    /// Both GPU stacks hold 48 entries, and a walk needs one more than the depth of the tree.
+    func testBVHFitsTheGPUStack() {
+        let x = (0..<120).map { V3(Float(Foundation.pow(2.0, Double($0) - 60)), 0, 0) }, b = BVH(lo: x, hi: x, leaf: 2); var todo = [(0, 1)], deepest = 0
+        while let (n, d) = todo.popLast() { deepest = max(deepest, d); if b.nodes[n].count == 0 { let l = Int(b.nodes[n].left); todo += [(l, d + 1), (l + 1, d + 1)] } }
+        XCTAssertGreaterThan(deepest, 25); XCTAssertLessThanOrEqual(deepest + 1, 48)
+    }
+    func testDamagedFilesAreRefusedOrRepaired() throws {
+        let zeros = try (Data(count: 40 << 20) as NSData).compressed(using: .lzfse) as Data; XCTAssertThrowsError(try inflate(zeros, limit: 1 << 20)); XCTAssertEqual(try inflate(zeros, limit: 40 << 20).count, 40 << 20)
+        var s = Scene(), a = Object(.group, "a"), b = Object(.group, "b"), c = Object(.group, "c"); a.parent = b.id; b.parent = a.id; c.parent = c.id; var twin = Object(.cube, "twin"); twin.id = a.id; twin.parent = b.id; s.objects = [a, b, c, twin]
+        var last = Object(.group); s.objects.append(last); for _ in 0..<3000 { var o = Object(.group); o.parent = last.id; s.objects.append(o); last = o }
+        let r = try Scene.load(s.data()), w = r.worlds(); for o in r.objects.prefix(5) { _ = r.bounds(o, w) }; XCTAssertEqual(r.objects.count, s.objects.count); XCTAssertNil(r.objects[0].parent); XCTAssertEqual(r.objects[1].parent, a.id, "only the link that closes the loop is cut")
+        var m = Mesh.primitive(Object(.cube))!; m.positions[0].x = .nan; let id = UUID(); s = Scene(); s.meshes[id] = m; XCTAssertThrowsError(try Scene.load(s.data()))
+    }
     func testMeshFormatsRoundTrip() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: dir) }
         var c = Object(.torus); c.torusRadius = 0.4; let m = Mesh.primitive(c, detail: 16)!; for e in Formats.meshOut { let u = dir.appendingPathComponent("t.\(e)"); try Formats.writeMesh(m, u); let r = try Formats.readMesh(e == "usda" ? u : u); XCTAssertEqual(r.triangles.count, m.triangles.count, e); let hi = r.positions.reduce(V3(repeating: -9), simd_max); near(hi, m.positions.reduce(V3(repeating: -9), simd_max), 1e-3, e) }

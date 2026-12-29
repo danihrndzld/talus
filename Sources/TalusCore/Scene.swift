@@ -51,7 +51,7 @@ public struct Noise: Codable, Equatable {
     var matrix: [SIMD4<Float>] {
         let f = V3(freq.x, dims > 1 ? freq.y : 0, dims > 2 ? freq.z : 0)
         let r = float3x3(Xform(rot: angle).quat).transpose
-        return (0..<3).map { SIMD4(r[0][$0] * f[$0], r[1][$0] * f[$0], r[2][$0] * f[$0], 0.13) }
+        return (0..<3).map { (i: Int) -> F4 in let k: Float = f[i]; return F4(r[0][i] * k, r[1][i] * k, r[2][i] * k, 0.13) }
     }
 }
 public struct TexComponent: Codable, Equatable {
@@ -147,8 +147,9 @@ public struct Terrain: Codable, Equatable {
     enum CodingKeys: CodingKey { case n, data, clipLow, clipHigh, solid, lattice, smooth }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self); n = try c.decode(Int.self, forKey: .n)
-        let raw = try (c.decode(Data.self, forKey: .data) as NSData).decompressed(using: .lzfse) as Data
-        guard (2...8192).contains(n), raw.count == n * n * 2 else { throw DecodingError.dataCorruptedError(forKey: .data, in: c, debugDescription: "Height data does not match its size") }
+        guard (2...8192).contains(n) else { throw DecodingError.dataCorruptedError(forKey: .n, in: c, debugDescription: "Terrain size is out of range") }
+        let raw = try inflate(c.decode(Data.self, forKey: .data), limit: n * n * 2)
+        guard raw.count == n * n * 2 else { throw DecodingError.dataCorruptedError(forKey: .data, in: c, debugDescription: "Height data does not match its size") }
         h = raw.withUnsafeBytes { b in (0..<raw.count / 2).map { Float(UInt16(littleEndian: b.loadUnaligned(fromByteOffset: $0 * 2, as: UInt16.self))) / 65535 } }
         clipLow = try c.decode(Float.self, forKey: .clipLow); clipHigh = try c.decode(Float.self, forKey: .clipHigh); solid = try c.decode(Bool.self, forKey: .solid); lattice = try c.decode(Bool.self, forKey: .lattice); smooth = try c.decode(Bool.self, forKey: .smooth)
     }
@@ -202,6 +203,17 @@ public struct Scene: Codable, Equatable {
     public var objects: [Object] = [], meshes: [UUID: Mesh] = [:], pictures: [Picture] = [], camera = Camera(), sky = Sky(), render = RenderSettings(), timeline = Timeline()
     public var savedCameras: [CameraValues?] = [nil, nil, nil, nil], families = ["None", "Terrain", "Water", "Plants", "Buildings", "Rocks", "Lights", "Vehicles", "Other"]
     public init() {}
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        objects = try c.decode([Object].self, forKey: .objects); meshes = try c.decode([UUID: Mesh].self, forKey: .meshes); pictures = try c.decode([Picture].self, forKey: .pictures); camera = try c.decode(Camera.self, forKey: .camera); sky = try c.decode(Sky.self, forKey: .sky); render = try c.decode(RenderSettings.self, forKey: .render); timeline = try c.decode(Timeline.self, forKey: .timeline)
+        savedCameras = try c.decode([CameraValues?].self, forKey: .savedCameras); families = try c.decode([String].self, forKey: .families); untangle()
+    }
+    /// Damaged files can hold parent loops, repeated IDs or endless nesting, and any of them would make `bounds` recurse forever.
+    mutating func untangle() {
+        var up: [UUID: UUID] = [:], known = Set<UUID>()
+        for i in objects.indices { if !known.insert(objects[i].id).inserted { objects[i].parent = nil } else { up[objects[i].id] = objects[i].parent } }
+        for i in objects.indices { var seen = Set([objects[i].id]), p = objects[i].parent; while let q = p { if seen.count > 128 || !seen.insert(q).inserted { objects[i].parent = nil; up[objects[i].id] = nil; break }; p = up[q] } }
+    }
     public static func starter() -> Scene { var s = Scene(); var g = Object(.plane, "Ground"); g.material = Presets.materials[0].items[0]; g.xf.scale = V3(1, 1, 1); s.objects = [g]; s.timeline.duration = 6; return s }
 
     public func index(_ id: UUID?) -> Int? { id.flatMap { i in objects.firstIndex { $0.id == i } } }

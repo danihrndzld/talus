@@ -273,7 +273,7 @@ NOINLINE static bool csg(S s, uint first, uint n, float3 o, float3 d, float tmin
 NOINLINE static bool closest(S s, float3 o, float3 d, float tmin, float tmax, thread Hit& h){
     bool f=false; h.t=tmax; Hit q;
     for(uint i=0;i<s.u.counts.y;i++) if(hitObj(s,s.plane[i],o,d,tmin,h.t,q)){h=q;f=true;}
-    if(s.u.counts.x==0) return f; float3 inv=safeInv(d); int st[40],sp=0; st[sp++]=0; float tn;
+    if(s.u.counts.x==0) return f; float3 inv=safeInv(d); int st[48],sp=0; st[sp++]=0; float tn;
     while(sp>0){ Node n=s.top[st[--sp]]; if(!box(o,inv,n.lo.xyz,n.hi.xyz,tmin,h.t,tn)) continue; uint l=as_type<uint>(n.lo.w),c=as_type<uint>(n.hi.w);
         if(c==0){ Node a=s.top[l],b=s.top[l+1]; float ta,tb; bool ha=box(o,inv,a.lo.xyz,a.hi.xyz,tmin,h.t,ta),hb=box(o,inv,b.lo.xyz,b.hi.xyz,tmin,h.t,tb); if(ha&&hb){ bool ord=ta<tb; st[sp++]=ord?l+1:l; st[sp++]=ord?l:l+1;} else if(ha) st[sp++]=l; else if(hb) st[sp++]=l+1; continue; }
         for(uint i=l;i<l+c;i++){ uint4 it=s.item[i]; bool r= it.y==0? hitObj(s,it.x,o,d,tmin,h.t,q) : csg(s,it.x,it.y,o,d,tmin,h.t,q); if(r&&q.t<h.t){h=q;f=true;} } }
