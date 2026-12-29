@@ -24,7 +24,7 @@ public enum Kind: String, Codable, CaseIterable, Identifiable {
 }
 public enum BooleanOp: Int, Codable, CaseIterable, Identifiable {
     case neutral, positive, negative, intersect; public var id: Int { rawValue };
-    public var label: String { "\(self)".capitalized }
+    public var label: String { ["None", "Add", "Subtract", "Intersect"][rawValue] }
 }
 public enum LightKind: Int, Codable, CaseIterable, Identifiable {
     case radial, spot, squareSpot, squareParallel, roundParallel; public var id: Int { rawValue };

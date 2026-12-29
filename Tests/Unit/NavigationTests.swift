@@ -145,6 +145,20 @@ final class TrailTests: XCTestCase {
         sut.leave("lake")
         XCTAssertEqual(sut.goBack(from: "lake"), "hill")
     }
+    func testBackIsOfferedOnlyWhenItLeadsSomewhereElse() {
+        var sut = Trail<String>()
+        XCTAssertFalse(sut.leadsBack(from: "hill"))
+        sut.leave("hill")
+        XCTAssertFalse(sut.leadsBack(from: "hill"))
+        XCTAssertTrue(sut.leadsBack(from: "lake"))
+    }
+    func testForwardIsOfferedAfterGoingBack() {
+        var sut = Trail<String>()
+        sut.leave("hill")
+        XCTAssertFalse(sut.leadsForward(from: "lake"))
+        _ = sut.goBack(from: "lake")
+        XCTAssertTrue(sut.leadsForward(from: "hill"))
+    }
     func testANewPlaceForgetsTheWayForward() {
         var sut = Trail<String>()
         sut.leave("hill")

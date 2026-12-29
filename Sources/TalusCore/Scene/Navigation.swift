@@ -74,6 +74,9 @@ public struct Trail<Place: Equatable> {
         guard back.last != p else { return }
         back = (back + [p]).suffix(limit)
     }
+    /// Whether there is a different place to go back to.
+    public func leadsBack(from p: Place) -> Bool { back.contains { $0 != p } }
+    public func leadsForward(from p: Place) -> Bool { ahead.contains { $0 != p } }
     public mutating func goBack(from p: Place) -> Place? { Self.step(&back, &ahead, p) }
     public mutating func goForward(from p: Place) -> Place? { Self.step(&ahead, &back, p) }
     private static func step(_ a: inout [Place], _ b: inout [Place], _ p: Place) -> Place? {
