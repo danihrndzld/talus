@@ -85,7 +85,14 @@ final class MeshTests: XCTestCase {
         sut.relax(0.5)
         // half way from (0, 0) to the middle of (1, 0) and (1, 1)
         assertNear(sut.positions[0], V3(0.5, 0.25, 0))
+        assertNear(sut.positions[1], V3(0.75, 0.25, 0))
         XCTAssertEqual(sut.positions[5], V3(0, 1, 0), "a vertex without triangles stays")
+    }
+    func testNormalsFaceOutAndUnusedVerticesFaceUp() {
+        var sut = twoTriangles
+        sut.triangles = [0, 1, 2]
+        sut.computeNormals()
+        XCTAssertEqual([sut.normals[0], sut.normals[5]], [V3(0, 0, 1), V3(0, 1, 0)])
     }
     func testSubdivideSplitsEachTriangleInFourWithTheSameSurface() {
         var sut = twoTriangles
@@ -135,6 +142,21 @@ final class BVHTests: XCTestCase {
         XCTAssertEqual(sut.order.sorted(), (0..<Int32(n)).map { $0 })
         XCTAssertEqual(sut.nodes.reduce(0) { $0 + Int($1.count) }, n)
     }
+    func testEachLeafHoldsItsTriangles() {
+        let sut = BVH(stone), all = stone.triangles
+        for n in sut.nodes where n.count > 0 {
+            for k in sut.order[Int(n.left)..<Int(n.left + n.count)] {
+                for corner in all[Int(k) * 3..<Int(k) * 3 + 3] {
+                    let p = stone.positions[Int(corner)]
+                    XCTAssertEqual(simd_clamp(p, n.lo, n.hi), p)
+                }
+            }
+        }
+    }
+    func testBoxesInTheSamePlaceAreSplitInHalvesUntilThirtyTwo() {
+        let p = [V3](repeating: V3(1, 2, 3), count: 40)
+        XCTAssertEqual(BVH(lo: p, hi: p).nodes.map(\.count), [0, 20, 20])
+    }
     func testEachNodeHoldsTheNodesUnderIt() {
         let sut = BVH(stone).nodes
         for n in sut where n.count == 0 {
@@ -157,13 +179,12 @@ final class BVHTests: XCTestCase {
     }
     /// Both GPU stacks hold 48 entries, and a walk needs one more than the depth of the tree.
     func testTheDeepestTreeFitsTheGPUStack() {
-        let p = (0..<120).map { V3(Float(Foundation.pow(2.0, Double($0) - 60)), 0, 0) }
+        let p = (0..<240).map { V3(Float(Foundation.pow(2.0, Double($0) - 120)), 0, 0) }
         let nodes = BVH(lo: p, hi: p, leaf: 2).nodes
         func depth(_ i: Int) -> Int {
             nodes[i].count > 0 ? 1 : 1 + max(depth(Int(nodes[i].left)), depth(Int(nodes[i].left) + 1))
         }
-        XCTAssertGreaterThan(depth(0), 25)
-        XCTAssertLessThanOrEqual(depth(0) + 1, 48)
+        XCTAssertEqual(depth(0), 42, "without a limit this tree is deeper than 60")
     }
     func testNoBoxesMakeAnEmptyTree() { XCTAssertTrue(BVH(lo: [], hi: []).nodes.isEmpty) }
 }

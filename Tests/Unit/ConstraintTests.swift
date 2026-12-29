@@ -36,6 +36,24 @@ final class ConstraintTests: XCTestCase {
         let (sut, id) = follower(at: 2, closed: true)
         assertNear(sut.at(0)[id]?.xf.pos, V3(0, 5, 0))
     }
+    func testAClosedPathGoesRoundAgain() {
+        let (sut, id) = follower(at: 1.25, closed: true)
+        assertNear(sut.at(0)[id]?.xf.pos, V3(5, 5, 0))
+    }
+    /// Half way between two points, the four points around count -1/16, 9/16, 9/16 and -1/16.
+    func testAPathBendsBeforeAndAfterACorner() {
+        for (u, p) in [(Float(0.25), V3(5, 5, -0.625)), (0.75, V3(10.625, 5, 5))] {
+            var (sut, id) = follower(at: u)
+            sut.objects[0].points = [.zero, V3(10, 0, 0), V3(10, 0, 10)]
+            assertNear(sut.at(0)[id]?.xf.pos, p)
+        }
+    }
+    func testAnAlignedFollowerTurnsWithTheBend() {
+        var (sut, id) = follower(at: 0.75, align: true)
+        sut.objects[0].points = [.zero, V3(10, 0, 0), V3(10, 0, 10)]
+        // the curve moves by -1.25, 0, 12.5 per unit there
+        assertNear(normalize(sut.at(0)[id]!.xf.matrix.dir(V3(0, 0, 1))), V3(-0.0995, 0, 0.995))
+    }
     func testAnAlignedFollowerLooksAlongThePath() {
         let (sut, id) = follower(at: 0.5, align: true)
         assertNear(sut.at(0)[id]!.xf.matrix.dir(V3(0, 0, 1)) / 20, V3(1, 0, 0))
