@@ -53,15 +53,19 @@ You need macOS 14 or later. The app includes code for Apple silicon and Intel, b
 ## Get started
 
 1. Choose **File > Open** and pick a scene from `Examples`, or add a terrain from the toolbar.
-2. Right-drag to orbit, scroll to pan and pinch to move closer.
-3. Press <kbd>⌘R</kbd> to render. A small card shows the finished picture, and you can drag it into another app.
+2. Right-drag, or slide two fingers, to orbit around what is under the pointer. Hold <kbd>⇧</kbd> to pan. Turn the wheel or pinch to move closer.
+3. The camera stays where it is while you look around. Press <kbd>⌥⌘0</kbd> to put it at the place you found, or open the lock beside **Camera** to move it with the view.
+4. Press <kbd>⌘R</kbd> to render. A small card shows the finished picture, and you can drag it into another app.
 
-Finished pictures go to `~/Pictures/Talus`. You can turn this off in Settings.
+Finished pictures go to `~/Pictures/Talus`. You can turn this off in Settings, where you also choose whether two fingers orbit or pan.
 
 | Key | Action |
 |---|---|
 | <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> | Move, rotate, scale |
-| <kbd>F</kbd> | Frame the selection |
+| <kbd>F</kbd>, <kbd>⇧F</kbd> | Frame the selection, or everything |
+| <kbd>⌘1</kbd>, <kbd>⌘2</kbd> | See through the camera, or in perspective |
+| <kbd>⌥⌘0</kbd> | Put the camera where the view is |
+| <kbd>⌘[</kbd>, <kbd>⌘]</kbd> | Go to the previous or the next view |
 | <kbd>G</kbd> | Show the composition grid |
 | <kbd>C</kbd> | Draw the area to render |
 | <kbd>⌥1</kbd> to <kbd>⌥4</kbd> | Go to a saved view. Add <kbd>⇧</kbd> to save one. |
