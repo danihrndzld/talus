@@ -5,6 +5,8 @@ public struct CameraValues: Codable, Equatable {
     public var pos = V3(0, 14, -90), yaw: Float = 0, pitch: Float = -4, bank: Float = 0, fov: Float = 50,
         panX: Float = 0, panY: Float = 0, zoom: Float = 1
     ; public init() {}
+    /// Keeps the field of view of a file within what the renderer draws.
+    mutating func limit() { fov = max(1, min(175, fov)) }
 }
 public struct Camera: Codable, Equatable {
     public var v = CameraValues(), target: UUID? = nil, parent: UUID? = nil, followPath: UUID? = nil,

@@ -146,7 +146,7 @@ struct ViewLabel: View {
             Image(systemName: model.viewKind.symbol).foregroundStyle(.secondary).accessibilityHidden(true);
             Text(model.viewKind.rawValue).fontWeight(.medium);
             if !model.viewKind.isOrtho {
-                Text("\(Int((12 / tan(model.eye.fov * deg / 2)).rounded())) mm").foregroundStyle(.secondary)
+                Text("\(Int((12 / model.view(1).scale).rounded())) mm").foregroundStyle(.secondary)
                     .monospacedDigit().help("Focal length on a 35 mm camera")
             }
             if model.viewKind == .camera {

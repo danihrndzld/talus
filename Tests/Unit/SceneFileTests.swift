@@ -34,6 +34,15 @@ final class SceneFileTests: XCTestCase {
         XCTAssertEqual(try Scene.load(first.data()), first)
         assertNear(first.objects[0].terrain!.h, [0, 0.12346, 0.5, 1])
     }
+    /// The renderer never draws less than 1° or more than 175°, and a field of 0° has no focal length.
+    func testAFieldOfViewThatNoCameraHasIsLimited() throws {
+        var s = Scene()
+        s.camera.v.fov = 0
+        s.savedCameras[1] = s.camera.v
+        s.savedCameras[1]!.fov = 500
+        let sut = try Scene.load(s.data())
+        XCTAssertEqual([sut.camera.v.fov, sut.savedCameras[1]?.fov], [1, 175])
+    }
     func testOtherFilesAreRefused() {
         XCTAssertThrowsError(try Scene.load(Data("{}".utf8)))
         XCTAssertThrowsError(try Scene.load(Data("not a scene".utf8)))

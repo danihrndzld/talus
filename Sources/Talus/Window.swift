@@ -325,7 +325,8 @@ struct SunDial: View {
                     alt = NSEvent.modifierFlags.contains(.option) ? -e : e
                 })
         }.help("Drag to move the sun. Hold Option for night.").accessibilityLabel("Sun direction").accessibilityValue(
-            "\(Int(az)) degrees, height \(Int(alt))")
+            "\(az.formatted(.number.precision(.fractionLength(0)))) degrees, height \(alt.formatted(.number.precision(.fractionLength(0))))"
+        )
     }
 }
 

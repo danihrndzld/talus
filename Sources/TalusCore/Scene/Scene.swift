@@ -64,5 +64,7 @@ public struct Scene: Codable, Equatable {
         render.width = max(1, min(16384, render.width))
         render.height = max(1, min(16384, render.height))
         render.samples = max(1, min(65536, render.samples))
+        camera.v.limit()
+        for i in savedCameras.indices { savedCameras[i]?.limit() }
     }
 }
