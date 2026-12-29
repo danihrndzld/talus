@@ -53,7 +53,7 @@ You need macOS 14 or later. The app includes code for Apple silicon and Intel, b
 ## Get started
 
 1. Choose **File > Open** and pick a scene from `Examples`, or add a terrain from the toolbar.
-2. Right-drag, or slide two fingers, to orbit around what is under the pointer. Hold <kbd>⇧</kbd> to pan. Turn the wheel or pinch to move closer.
+2. Right-drag, or slide two fingers, to orbit around what is under the pointer. Hold <kbd>⇧</kbd> to pan. Turn the wheel or pinch to move closer. To walk over the land, hold the right button and press <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>.
 3. The camera stays where it is while you look around. Press <kbd>⌥⌘0</kbd> to put it at the place you found, or open the lock beside **Camera** to move it with the view.
 4. Press <kbd>⌘R</kbd> to render. A small card shows the finished picture, and you can drag it into another app.
 
@@ -62,6 +62,8 @@ Finished pictures go to `~/Pictures/Talus`. You can turn this off in Settings, w
 | Key | Action |
 |---|---|
 | <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> | Move, rotate, scale |
+| Right button with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, <kbd>Q</kbd> <kbd>E</kbd> | Walk, go down or up. Add <kbd>⇧</kbd> to go four times faster. |
+| Click again in the same place | Select what is behind |
 | <kbd>F</kbd>, <kbd>⇧F</kbd> | Frame the selection, or everything |
 | <kbd>⌘1</kbd>, <kbd>⌘2</kbd> | See through the camera, or in perspective |
 | <kbd>⌥⌘0</kbd> | Put the camera where the view is |
