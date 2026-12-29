@@ -15,9 +15,10 @@ final class ConstraintTests: XCTestCase {
         s.objects = [path, o]
         return (s, o.id)
     }
+    /// An object at 1, 1, 1 with a target that is `p` away from it.
     private func pointing(_ kind: Kind, at p: V3) -> Object {
-        var s = Scene(), o = Object(kind)
-        let target = Object(.sphere, nil, Xform(pos: p))
+        var s = Scene(), o = Object(kind, nil, Xform(pos: V3(1, 1, 1)))
+        let target = Object(.sphere, nil, Xform(pos: V3(1, 1, 1) + p))
         o.target = target.id
         s.objects = [o, target]
         return s.at(0)[o.id]!
@@ -52,6 +53,11 @@ final class ConstraintTests: XCTestCase {
         sut.objects[0].points = []
         assertNear(sut.at(0)[id]?.xf.pos, V3(0, 5, 0))
     }
+    func testAPathWithOnePointKeepsItsFollowerThere() {
+        var (sut, id) = follower(at: 0.5)
+        sut.objects[0].points = [V3(3, 0, 0)]
+        assertNear(sut.at(0)[id]?.xf.pos, V3(3, 5, 0))
+    }
     func testAnObjectTurnsItsFrontToItsTarget() {
         let o = pointing(.cube, at: V3(3, 4, 0))
         assertNear(normalize(o.xf.matrix.dir(V3(0, 0, 1))), V3(0.6, 0.8, 0))
@@ -84,18 +90,29 @@ final class ConstraintTests: XCTestCase {
         sut.timeline.duration = 4
         assertNear(sut.at(2).camera.v.pos, V3(5, 5, 0))
     }
+    /// A ship with one key per second at these places.
+    private func ship(_ places: V3...) -> (Scene, UUID) {
+        var s = Scene()
+        s.objects = [Object(.cube, "Ship")]
+        for (t, p) in places.enumerated() {
+            s.objects[0].xf.pos = p
+            s.key(.transform, s.objects[0].id, at: Double(t))
+        }
+        return (s, s.objects[0].id)
+    }
     func testMotionTurnsIntoAPathThatTheObjectFollows() {
-        var sut = Scene(), o = Object(.cube, "Ship", Xform(pos: .zero))
-        sut.objects = [o]
-        sut.key(.transform, o.id, at: 0)
-        o.xf.pos = V3(10, 0, 0)
-        sut.objects = [o]
-        sut.key(.transform, o.id, at: 2)
+        var (sut, id) = ship(.zero, V3(10, 0, 0), V3(10, 0, 30))
 
-        let path = sut.convertMotionToPath(o.id)
+        let path = sut.convertMotionToPath(id)
 
-        XCTAssertEqual(path.flatMap { sut[$0] }?.points, [.zero, V3(10, 0, 0)])
-        assertNear(sut.at(1)[o.id]?.xf.pos, V3(5, 0, 0))
+        XCTAssertEqual(path.flatMap { sut[$0] }?.points, [.zero, V3(10, 0, 0), V3(10, 0, 30)])
+        XCTAssertEqual(path.flatMap { sut[$0] }?.xf.scale, V3(1, 1, 1))
+        assertNear(sut.at(1)[id]?.xf.pos, V3(10, 0, 0))
+        assertNear(sut.at(2)[id]?.xf.pos, V3(10, 0, 30))
+    }
+    func testOneKeyIsNotMotion() {
+        var (sut, id) = ship(V3(10, 0, 0))
+        XCTAssertNil(sut.convertMotionToPath(id))
     }
     func testAnObjectWithoutMotionMakesNoPath() {
         var sut = Scene.starter()
