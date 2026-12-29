@@ -84,6 +84,13 @@ final class ReaderTests: XCTestCase {
         let m = try mesh("lwo", iff("FORM", Data("LWOB".utf8) + iff("PNTS", square) + iff("POLS", polygon + polygon)))
         XCTAssertEqual(m.positions.count, 4)
         XCTAssertEqual(m.triangles, [0, 1, 2, 0, 2, 3, 0, 1, 2, 0, 2, 3])
+        XCTAssertEqual(m.positions, [V3(0, 0, 0), V3(1, 0, 0), V3(1, 1, 0), V3(0, 1, 0)])
+    }
+    /// A negative surface is followed by a count of detail polygons, and 0x7FFF is the last positive one.
+    func testReadsLightWave5DetailPolygons() throws {
+        let polygons = [3, 0, 1, 2, 0xFFFF, 0, 3, 1, 2, 3, 0x7FFF, 3, 0, 2, 3, 1].reduce(Data()) { $0 + big($1, 2) }
+        let m = try mesh("lwo", iff("FORM", Data("LWOB".utf8) + iff("PNTS", square) + iff("POLS", polygons)))
+        XCTAssertEqual(m.triangles, [0, 1, 2, 1, 2, 3, 0, 2, 3])
     }
     func testReadsLightWave6WithLongIndicesAndSkipsCurves() throws {
         let polygon = big(3, 2) + big(0, 2) + big(1, 2) + big(0xFF00_0002, 4)
@@ -95,6 +102,12 @@ final class ReaderTests: XCTestCase {
     }
 
     // MARK: VRML
+
+    func testReadsVRMLWithoutAFinalMarker() throws {
+        let set = "Coordinate { point [0 0 0, 1 0 0, 1 1 0, 0 1 0] } # a note [\ncoordIndex [0, 1, 2, 3]\n"
+        let m = try mesh("wrl", "#VRML V2.0 utf8\n" + set + set)
+        XCTAssertEqual(m.triangles, [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7])
+    }
 
     func testRefusesHugeVRMLIndices() {
         for index in ["1e30", "nan", "inf", "4294967295"] {
@@ -130,6 +143,31 @@ final class ReaderTests: XCTestCase {
         let t = try Formats.readHeights(file("pgm", Data("P2\n# note\n2 2\n10\n0 10 5 0\n".utf8)))
         XCTAssertEqual(t.h[t.n - 1], 1, accuracy: 1e-4)
         XCTAssertEqual(t.h[t.n * (t.n - 1)], 0.5, accuracy: 1e-4)
+    }
+    func testReadsBytePGM() throws {
+        let t = try Formats.readHeights(file("pgm", Data("P5 2 2 255\n".utf8) + Data([0, 255, 51, 0])))
+        XCTAssertEqual(t.h[t.n - 1], 1, accuracy: 1e-4)
+        XCTAssertEqual(t.h[t.n * (t.n - 1)], 0.2, accuracy: 1e-4)
+    }
+    /// A download that stopped early may fail to open, but it must never stop the app.
+    func testFilesThatEndEarlyNeverCrash() throws {
+        let face = [0, 1, 2, 0].reduce(little(1, 2)) { $0 + little($1, 2) }
+        let points = chunk(0x4110, little(1, 2) + floats3DS([1, 2, 3]))
+        let polygon = iff("POLS", Data("FACE".utf8) + big(3, 2) + big(0, 2) + big(1, 2) + big(0xFF00_0002, 4))
+        let whole = [
+            "3ds": chunk(0x4D4D, chunk(0x4000, Data("Box\0".utf8) + points + chunk(0x4120, face))),
+            "lwo": iff("FORM", Data("LWO2".utf8) + iff("PNTS", square) + polygon),
+            "pgm": Data("P5 2 2 65535\n".utf8) + Data(count: 8),
+        ]
+        for (ext, data) in whole {
+            for n in 0..<data.count {
+                let url = try file(ext, data.prefix(n))
+                _ = ext == "pgm" ? nil : try? Formats.readMesh(url)
+                _ = ext == "pgm" ? try? Formats.readHeights(url) : nil
+            }
+        }
+        let heights = dem([Array(repeating: 1, count: 146), Array(repeating: 2, count: 146)])
+        for n in heights.count - 40..<heights.count { _ = try? Formats.readHeights(file("dem", heights.prefix(n))) }
     }
     func testHeightFilesKeepEveryStep() throws {
         let t = Terrain(n: 256, h: (0..<65536).map { Float($0) / 65535 })

@@ -91,6 +91,27 @@ final class LegacyFileTests: XCTestCase {
             XCTAssertEqual(land.terrain!.h.last, 1)
         }
     }
+    func testReadsSizesNormalsAndLattices() throws {
+        var f = LegacyFile(isBig: true)
+        f.addObject("Cube 1") { $0.put(3.0, 0x188 + 64) }
+        f.addObject("Path 1")
+        // Two points for normals, one texture coordinate and two faces.
+        f.addObject("Rock", size: 860 + 24 * 6 + 8 + 76 * 2) {
+            for (at, count) in [(0x290, 4), (0x294, 2), (0x298, 2), (0x29c, 1)] { $0.put(count, at) }
+            for (i, v) in [0.0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1].enumerated() { $0.put(v, 12 + 860 + i * 8) }
+            for (i, v) in [0, 1, 2].enumerated() { $0.put(v, 12 + 860 + 152 + i * 4) }
+            for (i, v) in [0, 2, 3].enumerated() { $0.put(v, 12 + 860 + 152 + 76 + i * 4) }
+        }
+        f.addObject("Land", size: 900 + 512) { $0.put(16, 0x2ec) }
+        f.addChildren([("3dob", "symh"), ("camr", "camr")])
+        let s = try LegacyImport(f.data).scene
+        XCTAssertEqual(s.objects.map(\.kind), [.cube, .path, .mesh, .terrain])
+        XCTAssertEqual(s.objects[0].xf.scale, V3(20, 20, 60), "Bryce shapes are two units wide")
+        XCTAssertEqual(s.objects[1].xf.scale, V3(10, 10, 10), "the points of a path keep their size")
+        XCTAssertEqual(s.meshes[s.objects[2].mesh!]!.triangles, [0, 2, 1, 0, 3, 2])
+        XCTAssertTrue(s.objects[3].terrain!.lattice)
+        XCTAssertNil(s.objects[3].parent, "a list with a camera is the whole scene, not a group")
+    }
     func testNamesShapesByTheirDefaultNames() throws {
         var f = LegacyFile(isBig: true)
         let expected: [(String, Kind)] = [
