@@ -11,9 +11,9 @@ enum Tool: String, CaseIterable, Identifiable {
     case move = "Move", rotate = "Rotate", scale = "Scale"; var id: String { rawValue };
     var symbol: String {
         switch self {
-        case .move: "arrow.up.and.down.and.arrow.left.and.right";
-        case .rotate: "arrow.triangle.2.circlepath";
-        case .scale: "arrow.up.left.and.arrow.down.right"
+        case .move: "move.3d";
+        case .rotate: "rotate.3d";
+        case .scale: "scale.3d"
         }
     }
 }
@@ -21,9 +21,11 @@ enum ViewKind: String, CaseIterable, Identifiable {
     case camera = "Camera", director = "Director", top = "Top", bottom = "Bottom", front = "Front", back = "Back",
         left = "Left", right = "Right";
     var id: String { rawValue }; var isOrtho: Bool { self != .camera && self != .director }
+    var symbol: String { self == .camera ? "video" : self == .director ? "cube.transparent" : "square.dashed" }
 }
 enum Display: String, CaseIterable, Identifiable {
     case render = "Rendered", both = "Rendered + Wireframe", wire = "Wireframe"; var id: String { rawValue }
+    var short: String { self == .both ? "Both" : rawValue }
 }
 enum Lab: String, Identifiable {
     case terrain, material, sky, mesh, motion, pictures, options, movie, replicate, randomize, summary;

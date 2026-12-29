@@ -21,25 +21,6 @@ public enum Kind: String, Codable, CaseIterable, Identifiable {
         default: nil
         }
     }
-    public var symbol: String {
-        switch self {
-        case .sphere: "circle.fill";
-        case .torus: "circle.circle";
-        case .cylinder: "cylinder.fill";
-        case .cube: "cube.fill";
-        case .pyramid: "pyramid.fill";
-        case .cone: "cone.fill";
-        case .disc: "circle";
-        case .square: "square";
-        case .terrain: "mountain.2.fill";
-        case .mesh: "diamond.fill";
-        case .plane: "water.waves";
-        case .slab: "square.stack.3d.down.right";
-        case .light: "lightbulb.fill";
-        case .group: "folder";
-        case .path: "point.topleft.down.to.point.bottomright.curvepath"
-        }
-    }
 }
 public enum BooleanOp: Int, Codable, CaseIterable, Identifiable {
     case neutral, positive, negative, intersect; public var id: Int { rawValue };
