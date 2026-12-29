@@ -45,7 +45,7 @@ Talus rendered every picture here. The scenes are in [`Examples`](Examples), so 
 
 ## Install
 
-1. Download `Talus-1.2.0.zip` from the [latest release](https://github.com/danihrndzld/talus/releases/latest) and unzip it. The example scenes are inside too.
+1. Download `Talus-1.3.0.zip` from the [latest release](https://github.com/danihrndzld/talus/releases/latest) and unzip it. The example scenes are inside too.
 2. Move `Talus.app` to your Applications folder and open it.
 3. macOS blocks it the first time, because the app is not notarized by Apple. Open **System Settings > Privacy & Security** and choose **Open Anyway**.
 
