@@ -18,7 +18,10 @@ final class ViewportView: NSView {
     }
     private var last: Request?, drag = Drag.none, start = CGPoint.zero, previous = CGPoint.zero, moved = false,
         base: [UUID: float4x4] = [:], pivot = V3(), marquee: CGRect?, readout: (String, CGPoint)?,
-        anchor: (V3, Date, CGPoint)?, framed: UUID?
+        anchor: (V3, Date, CGPoint)?, framed: UUID?,
+        pull = SIMD2<Float>(), again = false, passed: [UUID] = [], hover: UUID?, near: Int?, hoverRound = 0,
+        held = Set<UInt16>(), walker: Timer?, stepped = Date()
+    private static let lookout = DispatchQueue(label: "app.talus.hover", qos: .userInitiated)
     enum Drag { case none, marquee, area, orbit, turn, pan, move, axis(Int), point(UUID, Int) }
     final class Overlay: NSView {
         weak var owner: ViewportView?; override var isFlipped: Bool { true };
@@ -148,13 +151,15 @@ final class ViewportView: NSView {
                 line((-10...10).map { V3(Float($0) * 20, 0, x) }, g)
             }; NSColor(white: 1, alpha: 0.18).setStroke(); g.stroke()
         }
-        let family = model.selection.reduce(into: Set<UUID>()) { $0.formUnion(s.descendants($1)) }
+        let family = model.selection.reduce(into: Set<UUID>()) { $0.formUnion(s.descendants($1)) },
+            over = hover.map(s.descendants) ?? []
+        ;
         for o in s.objects where !o.hidden {
-            let sel = family.contains(o.id);
-            guard sel || model.display != .render || o.kind == .light || o.kind == .path, let m = w[o.id] else {
+            let sel = family.contains(o.id), lit = !sel && over.contains(o.id);
+            guard sel || lit || model.display != .render || o.kind == .light || o.kind == .path, let m = w[o.id] else {
                 continue
             }
-            let p = NSBezierPath(); p.lineWidth = sel ? 1.5 : 0.7;
+            let p = NSBezierPath(); p.lineWidth = sel ? 1.5 : lit ? 1.2 : 0.7;
             let c = familyColors[max(0, min(familyColors.count - 1, o.family))]
             if o.kind == .group {
                 guard model.selection.contains(o.id) else { continue }; let b = s.bounds(o, w);
@@ -164,9 +169,11 @@ final class ViewportView: NSView {
             }
             (sel
                 ? NSColor.controlAccentColor
-                : NSColor(
-                    red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z),
-                    alpha: model.display == .wire ? 0.9 : 0.55)).setStroke();
+                : lit
+                    ? NSColor.white.withAlphaComponent(0.85)
+                    : NSColor(
+                        red: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z),
+                        alpha: model.display == .wire ? 0.9 : 0.55)).setStroke();
             p.stroke()
             if o.kind == .path && sel {
                 for q in o.points {
@@ -188,17 +195,7 @@ final class ViewportView: NSView {
                 }
             ; line(c + [c[0]], p); for q in c { line([cv.pos, q], p) }; NSColor.systemYellow.setStroke(); p.stroke()
         }
-        if let (c, ends) = handles() {
-            for (i, e) in ends.enumerated() {
-                let col = [NSColor.systemRed, .systemGreen, .systemBlue][i]; let p = NSBezierPath(); p.lineWidth = 2;
-                p.move(to: c); p.line(to: e); col.setStroke(); p.stroke(); col.setFill();
-                let r = CGRect(x: e.x - 5, y: e.y - 5, width: 10, height: 10);
-                (model.tool == .scale ? NSBezierPath(rect: r) : NSBezierPath(ovalIn: r)).fill();
-                (["X", "Y", "Z"][i] as NSString).draw(
-                    at: CGPoint(x: e.x + 7, y: e.y - 7),
-                    withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: col])
-            }
-        }
+        drawHandles();
         if model.moving, !model.viewKind.isOrtho, let a = anchor, let c = pt(a.0) {
             let dot = NSBezierPath(ovalIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6)); dot.lineWidth = 1;
             NSColor.white.setFill(); dot.fill(); NSColor.black.withAlphaComponent(0.5).setStroke(); dot.stroke()
@@ -206,6 +203,44 @@ final class ViewportView: NSView {
         if let q = marquee {
             NSColor.controlAccentColor.withAlphaComponent(0.15).setFill(); q.fill(using: .sourceOver);
             NSColor.controlAccentColor.setStroke(); NSBezierPath(rect: q).stroke()
+        }
+    }
+    private static let axisColors = [NSColor.systemRed, .systemGreen, .systemBlue]
+    /// The part under the pointer, or in the hand, is thicker.
+    private var chosenAxis: Int? { if case .axis(let i) = drag { return i }; return near }
+    private func drawHandles() {
+        if model.tool == .rotate { drawRings(); return }; guard let (c, ends) = handles() else { return };
+        for (i, e) in ends.enumerated() {
+            let col = Self.axisColors[i], big = chosenAxis == i, p = NSBezierPath(), h: CGFloat = big ? 8 : 6.5;
+            p.lineWidth = big ? 4.5 : 3; p.lineCapStyle = .round; p.move(to: c); p.line(to: e); col.setStroke();
+            p.stroke(); col.setFill(); let r = CGRect(x: e.x - h, y: e.y - h, width: 2 * h, height: 2 * h);
+            (model.tool == .scale ? NSBezierPath(roundedRect: r, xRadius: 2, yRadius: 2) : NSBezierPath(ovalIn: r))
+                .fill();
+            letter(i, CGPoint(x: e.x + h + 3, y: e.y - 7))
+        }
+    }
+    private func letter(_ i: Int, _ p: CGPoint) {
+        (["X", "Y", "Z"][i] as NSString).draw(
+            at: p,
+            withAttributes: [
+                .font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: Self.axisColors[i],
+            ])
+    }
+    /// The half of each ring that faces away is faint.
+    private func drawRings() {
+        guard let (c, len) = grip() else { return }; let v = model.view(1);
+        for i in 0..<3 {
+            let front = NSBezierPath(), back = NSBezierPath(), big = chosenAxis == i,
+                ring = (0...Self.ringSteps).map { onRing(c, i, len, $0) }
+            ;
+            for (a, b) in zip(ring, ring.dropFirst()) {
+                guard let x = project(a), let y = project(b) else { continue };
+                let q = dot((a + b) / 2 - c, v.forward) > len * 0.02 ? back : front; q.move(to: x); q.line(to: y)
+            }
+            for (q, faint) in [(back, true), (front, false)] {
+                q.lineWidth = faint ? 1.5 : big ? 4.5 : 3; q.lineCapStyle = .round;
+                Self.axisColors[i].withAlphaComponent(faint ? 0.35 : 1).setStroke(); q.stroke()
+            }
         }
     }
     /// Composition grid, render area and drag readout.
@@ -258,18 +293,89 @@ final class ViewportView: NSView {
         }; return p.isEmpty ? "0.0" : p.joined(separator: "  ")
     }
     override func resetCursorRects() { if model.drawingRegion { addCursorRect(area, cursor: .crosshair) } }
-    /// Screen position of the selection's centre and the ends of its three axis handles.
-    func handles() -> (CGPoint, [CGPoint])? {
+    /// The middle of the selection and the length of its handles, which look equally long at any distance.
+    private func grip() -> (V3, Float)? {
         guard !model.selection.isEmpty, !model.tops(model.shown).isEmpty, let b = model.box(model.shown) else {
             return nil
-        }; let c = (b.0 + b.1) / 2; guard let o = project(c) else { return nil }
-        let v = model.view(1),
-            len = v.projection == .orthographic ? v.scale * 0.22 : max(0.1, dot(c - v.pos, v.forward)) * v.scale * 0.22
-        ;
+        };
+        let c = (b.0 + b.1) / 2, v = model.view(1),
+            far = v.projection == .orthographic ? 1 : max(0.1, dot(c - v.pos, v.forward))
+        ; return (c, far * v.scale * (model.tool == .rotate ? 0.34 : 0.22))
+    }
+    /// Screen position of the selection's centre and the ends of its three axis handles.
+    func handles() -> (CGPoint, [CGPoint])? {
+        guard let (c, len) = grip(), let o = project(c) else { return nil };
         let e = (0..<3).compactMap { i -> CGPoint? in
             var a = V3.zero; a[i] = len; return project(c + a)
         }; return e.count == 3 ? (o, e) : nil
     }
+    private static let ringSteps = 48
+    private func onRing(_ c: V3, _ axis: Int, _ len: Float, _ step: Int) -> V3 {
+        Handle.onRing(c, axis: axis, radius: len, angle: Float(step) / Float(Self.ringSteps) * 2 * .pi)
+    }
+    /// The places of a ring that face the viewer, on the screen, with their step.
+    func ring(_ axis: Int) -> [(step: Int, at: CGPoint)] {
+        guard let (c, len) = grip() else { return [] }; let f = model.view(1).forward;
+        return (0..<Self.ringSteps).compactMap { k in
+            let p = onRing(c, axis, len, k); if dot(p - c, f) > len * 0.02 { return nil };
+            return project(p).map { (k, $0) }
+        }
+    }
+    private func flat(_ p: CGPoint) -> SIMD2<Float> { SIMD2(Float(p.x), Float(p.y)) }
+    /// The handle at a point of the screen.
+    private func axis(at p: CGPoint) -> Int? {
+        if model.tool == .rotate {
+            let d = (0..<3).map { i in ring(i).map { hypot($0.at.x - p.x, $0.at.y - p.y) }.min() ?? .infinity },
+                i = (0..<3).min { d[$0] < d[$1] }!
+            ; return d[i] < 9 ? i : nil
+        }; guard let (c, ends) = handles() else { return nil };
+        if let i = ends.indices.first(where: { hypot(ends[$0].x - p.x, ends[$0].y - p.y) < 13 }) { return i }
+        // near the middle the three lines meet, so a drag there moves the object itself
+        return hypot(c.x - p.x, c.y - p.y) < 14
+            ? nil : ends.indices.first { Handle.distance(flat(p), to: [flat(c), flat(ends[$0])]) < 6 }
+    }
+    /// How the place where a ring was grabbed moves on the screen for each radian.
+    private func grab(_ axis: Int, _ p: CGPoint) {
+        guard let (c, len) = grip(),
+            let k = ring(axis).min(by: {
+                hypot($0.at.x - p.x, $0.at.y - p.y) < hypot($1.at.x - p.x, $1.at.y - p.y)
+            }), let next = project(onRing(c, axis, len, k.step + 1))
+        else { pull = .zero; return };
+        pull = (flat(next) - flat(k.at)) * Float(Self.ringSteps) / (2 * .pi)
+    }
+
+    // MARK: pointer
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas(); trackingAreas.forEach(removeTrackingArea);
+        addTrackingArea(
+            NSTrackingArea(
+                rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self))
+    }
+    override func mouseExited(with e: NSEvent) { light(nil, nil) }
+    override func mouseMoved(with e: NSEvent) { look(convert(e.locationInWindow, from: nil)) }
+    /// Lights up the handle or the object under the pointer. The ray runs aside, so the pointer never waits.
+    func look(_ p: CGPoint) {
+        hoverRound += 1; let round = hoverRound;
+        guard area.contains(p), !model.moving, !model.run.showing, !model.drawingRegion else { light(nil, nil); return }
+        if let i = axis(at: p) { light(nil, i); return }; if near != nil { light(nil, nil) };
+        let s = model.shown, v = model.view(size.x / size.y), z = size, a = area.origin, t = Date();
+        Self.lookout.async { [weak self] in
+            // a newer move of the pointer makes this one useless
+            guard Date().timeIntervalSince(t) < 0.1 else { return };
+            let id = Self.trace(s, v, z, CGPoint(x: p.x - a.x, y: p.y - a.y))?.id;
+            DispatchQueue.main.async {
+                guard let me = self, me.hoverRound == round else { return };
+                let top = id.map(me.outer), k = top.flatMap { me.model.shown[$0]?.kind };
+                me.light(k == .plane || k == .slab ? nil : top, nil)
+            }
+        }
+    }
+    private func light(_ o: UUID?, _ i: Int?) {
+        guard hover != o || near != i else { return }; hover = o; near = i; overlay.needsDisplay = true;
+        (i == nil ? NSCursor.arrow : .openHand).set()
+    }
+    var lit: UUID? { hover }
 
     // MARK: mouse
     private func ray(_ p: CGPoint) -> (V3, V3) {
@@ -285,26 +391,32 @@ final class ViewportView: NSView {
         ; guard abs(k) > 1e-4 else { return nil }; let t = dot(pivot - o, n) / k;
         return t > 0 && t < 20000 ? o + d * t : nil
     }
-    func pick(_ p: CGPoint) -> UUID? {
-        let s = model.shown, w = s.worlds();
+    /// The object at a point of the view, as if the ones in `gone` were not there.
+    func pick(_ p: CGPoint, without gone: Set<UUID> = []) -> UUID? {
+        var s = model.shown; let w = s.worlds();
+        for i in s.objects.indices where gone.contains(s.objects[i].id) { s.objects[i].hidden = true }
         for o in s.objects.reversed() where !o.hidden && (o.kind == .light || o.kind == .path) {
             let ps = o.kind == .path ? o.points : [.zero];
             for q in ps { if let c = project(w[o.id]!.point(q)), hypot(c.x - p.x, c.y - p.y) < 12 { return o.id } }
         }
-        return probe(p)?.id
+        return probe(p, s)?.id
     }
-    /// The object at a point of the picture and where its surface is, from one ray.
-    private func probe(_ p: CGPoint) -> (id: UUID, at: V3)? {
-        let s = model.shown;
-        guard area.contains(p), let r = try? Renderer.shared.get(),
-            let j = try? r.job(
-                s, view: model.view(size.x / size.y), width: Int(size.x), height: Int(size.y), mode: .objectID)
-        else { return nil }
-        let x = max(0, min(Int(size.x) - 1, Int(p.x - area.minX))),
-            y = max(0, min(Int(size.y) - 1, Int(p.y - area.minY)))
-        ; j.region = (x, y, 1, 1); guard (try? j.step()) != nil else { return nil };
-        let q = j.pixel(x, y), id = Int(q.x) - 1, (o, d) = ray(p);
-        return j.ids.indices.contains(id) ? (j.ids[id], o + d * q.y) : nil
+    /// The object at a point of the picture and where its surface is.
+    private func probe(_ p: CGPoint, _ s: Scene? = nil) -> (id: UUID, at: V3)? {
+        guard area.contains(p),
+            let q = Self.trace(
+                s ?? model.shown, model.view(size.x / size.y), size, CGPoint(x: p.x - area.minX, y: p.y - area.minY))
+        else { return nil }; let (o, d) = ray(p); return (q.id, o + d * q.far)
+    }
+    /// One ray through a picture of the given size.
+    private static func trace(_ s: Scene, _ v: Viewpoint, _ size: SIMD2<Float>, _ p: CGPoint) -> (id: UUID, far: Float)?
+    {
+        let w = Int(size.x), h = Int(size.y);
+        guard let j = try? Renderer.shared.get().job(s, view: v, width: w, height: h, mode: .objectID) else {
+            return nil
+        }; let x = max(0, min(w - 1, Int(p.x))), y = max(0, min(h - 1, Int(p.y)));
+        j.region = (x, y, 1, 1); guard (try? j.step()) != nil else { return nil };
+        let q = j.pixel(x, y), id = Int(q.x) - 1; return j.ids.indices.contains(id) ? (j.ids[id], q.y) : nil
     }
     /// The point that a gesture moves around: the surface under the pointer, else the ground, else the selection. It stays the same until the gesture ends.
     private func hold(_ p: CGPoint, fresh: Bool = false) -> V3 {
@@ -327,8 +439,9 @@ final class ViewportView: NSView {
         var id = id; let s = model.shown; while let p = s[id]?.parent, s[p]?.kind == .group { id = p }; return id
     }
     override func mouseDown(with e: NSEvent) {
-        window?.makeFirstResponder(self); let p = convert(e.locationInWindow, from: nil); start = p; previous = p;
-        moved = false; drag = .none; if model.drawingRegion { drag = .area; return };
+        window?.makeFirstResponder(self); let p = convert(e.locationInWindow, from: nil);
+        if hypot(p.x - start.x, p.y - start.y) > 4 { passed = [] }; start = p; previous = p;
+        moved = false; drag = .none; again = false; if model.drawingRegion { drag = .area; return };
         if model.run.showing { model.run.showing = false }; let s = model.shown
         if e.modifierFlags.contains(.control) { roam(e, .orbit); return };
         if e.modifierFlags.contains(.option) && model.selection.isEmpty { roam(e, .orbit); return }
@@ -339,9 +452,7 @@ final class ViewportView: NSView {
                 }
             }
         }
-        if let (_, ends) = handles() {
-            for (i, q) in ends.enumerated() where hypot(q.x - p.x, q.y - p.y) < 10 { drag = .axis(i); begin(); return }
-        }
+        if let i = axis(at: p) { drag = .axis(i); grab(i, p); begin(); return }
         guard let id = pick(p) else {
             drag = .marquee; if !e.modifierFlags.contains(.shift) { model.selection = [] }; return
         }
@@ -349,7 +460,9 @@ final class ViewportView: NSView {
         if e.modifierFlags.contains(.shift) {
             if model.selection.contains(t) { model.selection.remove(t) } else { model.selection.insert(t) }
         } else if !model.selection.contains(t) {
-            model.selection = [t]
+            if passed.contains(t) { again = true } else { model.selection = [t]; passed = [] }
+        } else if model.selection == [t], e.modifierFlags.isDisjoint(with: [.command, .option]), e.clickCount == 1 {
+            again = true
         }
         if s[t]?.kind == .plane { drag = .marquee } else { drag = .move; begin() }
     }
@@ -414,7 +527,7 @@ final class ViewportView: NSView {
                     var m = self.base[ids[n]]!; m[3] += SIMD4(d, 0); return m
                 }
             case .rotate:
-                var a = Float(p.x - start.x + start.y - p.y) * 0.5; if shift { a = (a / 15).rounded() * 15 };
+                var a = Handle.turn(flat(p) - flat(start), along: pull) / deg; if shift { a = (a / 15).rounded() * 15 };
                 readout = ("\(String(format: "%.0f", a))°", p); k = float4x4(simd_quatf(angle: a * deg, axis: u));
                 model.transform("Rotate", live: true) { n, _ in t * k * t.inverse * self.base[ids[n]]! }
             case .scale:
@@ -455,9 +568,12 @@ final class ViewportView: NSView {
         if let q = marquee, q.width > 3 || q.height > 3 {
             let s = model.shown, w = s.worlds();
             let hits = s.objects.filter { o in
-                guard !o.hidden, o.kind != .plane, o.kind != .group, let c = project(w[o.id]!.point(.zero)) else {
-                    return false
-                }; return q.contains(c)
+                guard !o.hidden, o.kind != .plane, o.kind != .group else { return false };
+                let b = s.bounds(o, w),
+                    outline = Wire.box.joined().compactMap { project(b.0 + (b.1 - b.0) * ($0 + 0.5)) }.map(flat)
+                ;
+                return Handle.holds(
+                    SIMD2(Float(q.minX), Float(q.minY)), SIMD2(Float(q.maxX), Float(q.maxY)), outline)
             }.map { outer($0.id) };
             model.selection = e.modifierFlags.contains(.shift) ? model.selection.union(hits) : Set(hits)
         }
@@ -469,7 +585,14 @@ final class ViewportView: NSView {
                 model.region = nil; model.note = nil
             }
         }
-        marquee = nil; readout = nil; drag = .none; overlay.needsDisplay = true
+        if again && !moved { behind() }; marquee = nil; readout = nil; drag = .none; overlay.needsDisplay = true
+    }
+    /// A click on what is already selected goes to the object behind it, and after the last one to the first.
+    private func behind() {
+        let s = model.shown; if let o = model.selection.first, !passed.contains(o) { passed.append(o) };
+        let gone = passed.reduce(into: Set<UUID>()) { $0.formUnion(s.descendants($1)) },
+            next = pick(start, without: gone).map(outer).flatMap { [.plane, .slab].contains(s[$0]?.kind) ? nil : $0 }
+        ; if let next { model.selection = [next] } else { model.selection = Set(passed.prefix(1)); passed = [] }
     }
     override func rightMouseDown(with e: NSEvent) {
         window?.makeFirstResponder(self); moved = false;
@@ -477,7 +600,7 @@ final class ViewportView: NSView {
     }
     override func rightMouseDragged(with e: NSEvent) { mouseDragged(with: e) }
     override func rightMouseUp(with e: NSEvent) {
-        let click = !moved; drag = .none;
+        let click = !moved && held.isEmpty; stand(); drag = .none;
         if click { NSMenu.popUpContextMenu(menu(at: convert(e.locationInWindow, from: nil)), with: e, for: self) }
     }
     private final class Item: NSMenuItem {
@@ -547,7 +670,33 @@ final class ViewportView: NSView {
             framed = id; model.selection = [id]; model.frame()
         }
     }
+    // MARK: walking
+    /// The keys that walk while the right button is down: right, up and forward.
+    private static let steps: [UInt16: V3] = [
+        13: V3(0, 0, 1), 1: V3(0, 0, -1), 0: V3(-1, 0, 0), 2: V3(1, 0, 0), 14: V3(0, 1, 0), 12: V3(0, -1, 0),
+    ]
+    private func walks(_ e: NSEvent) -> Bool {
+        switch drag {
+        case .orbit, .turn: break;
+        default: return false
+        }; guard Self.steps[e.keyCode] != nil, !model.viewKind.isOrtho else { return false }; drag = .turn;
+        moved = true;
+        held.insert(e.keyCode); if walker != nil { return true }; stepped = Date();
+        walker = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] t in
+            guard let me = self else { t.invalidate(); return };
+            let now = Date(), dt = min(0.1, now.timeIntervalSince(me.stepped)); me.stepped = now;
+            me.model.walk(
+                me.held.compactMap { Self.steps[$0] }.reduce(.zero, +), Float(dt),
+                fast: NSEvent.modifierFlags.contains(.shift))
+        }; return true
+    }
+    private func stand() { held = []; walker?.invalidate(); walker = nil }
+    override func keyUp(with e: NSEvent) {
+        if held.remove(e.keyCode) == nil { super.keyUp(with: e) } else if held.isEmpty { stand() }
+    }
+    override func resignFirstResponder() -> Bool { stand(); return super.resignFirstResponder() }
     override func keyDown(with e: NSEvent) {
+        if walks(e) { return };
         let big: Float = e.modifierFlags.contains(.shift) ? 10 : 1, v = model.view(1);
         var fwd = V3(v.forward.x, 0, v.forward.z), rt = V3(v.right.x, 0, v.right.z);
         if model.viewKind.isOrtho { fwd = v.up; rt = v.right };

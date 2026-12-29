@@ -286,7 +286,9 @@ struct KeyGuide: View {
         ("End", "Drop to the ground"), ("Tab", "Next object"), ("Space", "Play or pause"),
         ("⌥1 to ⌥4", "Go to a saved view"),
         ("⌥⇧1 to ⌥⇧4", "Save the view"), ("Right-drag, two fingers", "Orbit around what is under the pointer"),
-        ("⇧ with either, middle-drag", "Pan"), ("⌥ right-drag", "Look around"), ("Wheel, pinch", "Move closer"),
+        ("⇧ with either, middle-drag", "Pan"), ("⌥ right-drag", "Look around"),
+        ("Right button and W A S D, Q, E", "Walk, go down, go up, with ⇧ ×4"), ("Click again", "Select what is behind"),
+        ("Wheel, pinch", "Move closer"),
         ("Double-tap with two fingers", "Frame the object, then go back"), ("⌘[, ⌘]", "Previous, next view"),
         ("⌘1, ⌥⌘0", "See through the camera, put it here"),
         ("⌘R, ⌘.", "Render, stop"), ("⌘Y", "Render history"), ("⌘\\", "Hide the side panels"),
@@ -312,7 +314,7 @@ struct KeyGuide: View {
 struct Scrub: View {
     let label: String; @Binding var v: Float; @State private var last: CGFloat = 0
     var body: some View {
-        Text(label).font(.caption2).foregroundStyle(.tertiary).frame(width: 10, height: 16).contentShape(Rectangle())
+        Text(label).font(.caption2).foregroundStyle(.tertiary).frame(width: 9, height: 16).contentShape(Rectangle())
             .onHover { ($0 ? NSCursor.resizeLeftRight : .arrow).set() }.help("Drag sideways to change").gesture(
                 DragGesture(minimumDistance: 1).onChanged { d in
                     v +=

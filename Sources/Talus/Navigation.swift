@@ -61,6 +61,14 @@ extension Model {
             let c = p ?? middle, y = ground; navigate { $0.zoom(k, toward: c, floor: y) }
         }
     }
+    /// Goes right, up and forward for a moment, faster when the land is far below.
+    func walk(_ d: V3, _ seconds: Float, fast: Bool) {
+        guard d != .zero, !viewKind.isOrtho else { return };
+        let p = eye.pos,
+            land = land(under: V3(p.x, p.y + 20, p.z), shown),
+            far = CameraValues.pace(above: land.map { p.y - $0 } ?? 100)
+        ; let step = normalize(d) * far * seconds * (fast ? 4 : 1); navigate { $0.walk(step, land: land) }
+    }
     /// The point to move around when the pointer shows none.
     var middle: V3 { box(shown).map { ($0.0 + $0.1) / 2 } ?? focus + V3(0, 8, 0) }
 

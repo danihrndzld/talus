@@ -341,16 +341,18 @@ final class Model: ReferenceFileDocument {
         let s = shown, w = s.worlds(), ids = tops(s).map { s.objects[$0] }; var under = s;
         let gone = selection.reduce(into: Set<UUID>()) { $0.formUnion(s.descendants($1)) };
         for i in under.objects.indices where gone.contains(under.objects[i].id) { under.objects[i].hidden = true }
-        let r = try? Renderer.shared.get();
         transform("Drop to Land") { n, m in
-            var m = m; let b = s.bounds(ids[n], w), top = V3(m[3].x, 5000, m[3].z);
-            let v = Viewpoint(
-                pos: top, right: V3(1, 0, 0), up: V3(0, 0, 1), forward: V3(0, -1, 0), scale: 0.01,
-                projection: .orthographic)
-            guard let j = try? r?.job(under, view: v, width: 1, height: 1, mode: .objectID), (try? j.step()) != nil,
-                j.pixel(0, 0).x > 0
-            else { m[3].y -= b.0.y; return m }; m[3].y += 5000 - j.pixel(0, 0).y - b.0.y; return m
+            var m = m; let b = s.bounds(ids[n], w);
+            m[3].y += (land(under: V3(m[3].x, 5000, m[3].z), under) ?? 0) - b.0.y; return m
         }
+    }
+    /// The height of the first surface under a point.
+    func land(under p: V3, _ s: Scene) -> Float? {
+        let v = Viewpoint(
+            pos: p, right: V3(1, 0, 0), up: V3(0, 0, 1), forward: V3(0, -1, 0), scale: 0.01, projection: .orthographic)
+        guard let j = try? Renderer.shared.get().job(s, view: v, width: 1, height: 1, mode: .objectID),
+            (try? j.step()) != nil, j.pixel(0, 0).x > 0
+        else { return nil }; return p.y - j.pixel(0, 0).y
     }
     func toCentre() {
         transform("Move to World Centre") { _, m in

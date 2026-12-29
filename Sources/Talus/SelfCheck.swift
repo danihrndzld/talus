@@ -136,8 +136,36 @@
             check(
                 AxisBall.hit(CGPoint(x: AxisBall.side / 2, y: AxisBall.side / 2), m.view(1)) == .top,
                 "the ball shows the top in the top view");
+            await handling(m, w, v, dir, ball); m.see(.top);
             m.leaveFlat(); check(m.viewKind == .director && m.view(1).forward.y < -0.99, "the ball leaves a flat view");
             m.viewKind = .camera; await wait(0.3)
+        }
+        /// The pointer over things, clicks through them, and walking.
+        static func handling(_ m: Model, _ w: NSWindow, _ v: ViewportView, _ dir: URL, _ ball: UUID) async {
+            m.see(.camera); m.selection = []; m.tool = .move; await wait(0.4);
+            let c = m.shown[ball]!.xf.pos, p = v.project(c)!; v.look(p);
+            check(await until(2) { v.lit == ball }, "the object under the pointer lights up");
+            shot(w, dir.appendingPathComponent("22-hover.png"));
+            v.look(CGPoint(x: v.area.minX + 5, y: v.area.minY + 5));
+            check(await until(2) { v.lit == nil }, "the sky does not");
+            let cam = m.eye.pos, n = m.scene.objects.count; m.create(.cube); let back = m.selection.first!;
+            m.move(c + normalize(c - cam) * 40 - m.shown[back]!.xf.pos); m.selection = []; mouse(v, p, nil);
+            check(m.selection == [ball], "a click selects the nearest"); mouse(v, p, nil);
+            check(m.selection == [back], "a second click selects what is behind"); mouse(v, p, nil);
+            check(m.selection != [back] && !m.selection.isEmpty, "the next click goes on");
+            m.selection = [back]; m.delete(); check(m.scene.objects.count == n, "the extra cube is gone");
+            await wait(0.3);
+            let from = m.eye;
+            for _ in 0..<30 { m.walk(V3(0, 0, 1), 1.0 / 60, fast: false) }
+            check(
+                length(m.eye.pos - from.pos) > 1 && m.viewKind == .director && m.scene.camera.v == from,
+                "walking moves the view and not the camera (\(length(m.eye.pos - from.pos)))");
+            for _ in 0..<600 { m.walk(V3(0, -1, 0), 1.0 / 60, fast: true) }
+            let land = m.land(under: m.eye.pos + V3(0, 20, 0), m.shown) ?? -1;
+            check(
+                abs(m.eye.pos.y - land - CameraValues.eyes) < 0.2,
+                "the eyes stay above the land (\(m.eye.pos.y - land))");
+            await wait(0.3)
         }
         /// Rendering in the window, its card, files, history, areas, stopping, movies, keys and the context menu.
         static func rendering(_ m: Model, _ w: NSWindow, _ v: ViewportView, _ dir: URL, _ ball: UUID) async {
@@ -349,10 +377,20 @@
                 "Drop to Land rests it on the terrain (\(m.shown[ball]!.xf.pos.y))");
             await wait(0.2); m.undo?.undo(); await wait(0.2)
             m.tool = .rotate;
-            if let (_, e) = v.handles() {
-                mouse(v, e[1], CGPoint(x: e[1].x + 60, y: e[1].y));
-                check(abs(m.shown[ball]!.xf.rot.y) > 5, "the rotate handle turns it")
-            }; m.tool = .scale; let s0 = m.shown[ball]!.xf.scale;
+            let hoop = v.ring(1), front = hoop.max { $0.at.y < $1.at.y }!.at.x,
+                grip = hoop.min { abs($0.at.x - front - 30) < abs($1.at.x - front - 30) }!, x0 = m.shown[ball]!.xf,
+                place = Handle.onRing(.zero, axis: 1, radius: 10, angle: Float(grip.step) / 48 * 2 * .pi)
+            ;
+            shot(w, dir.appendingPathComponent("21-rings.png"));
+            mouse(v, grip.at, CGPoint(x: grip.at.x + 40, y: grip.at.y));
+            // the grabbed place of the object itself, before and after
+            let x1 = m.shown[ball]!.xf, moved = x1.quat.act(x0.quat.inverse.act(place)),
+                went = v.project(x1.pos + moved)!.x - v.project(x0.pos + place)!.x
+            ;
+            check(
+                went > 10, "a drag to the right on a ring carries the front of the object to the right (\(went) points)"
+            );
+            m.tool = .scale; let s0 = m.shown[ball]!.xf.scale;
             if let (_, e) = v.handles() {
                 mouse(v, e[0], CGPoint(x: e[0].x + 40, y: e[0].y), .shift); let s1 = m.shown[ball]!.xf.scale;
                 check(s1.x > s0.x * 1.1 && abs(s1.x / s0.x - s1.y / s0.y) < 0.02, "Shift scales evenly")
