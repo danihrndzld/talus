@@ -53,6 +53,14 @@ final class BrushTests: XCTestCase {
         XCTAssertEqual(h[12], 0.56, accuracy: 1e-5)
         XCTAssertEqual(h[11], 0.51, accuracy: 1e-5, "one sample away on a brush of 1.2 samples leaves a sixth")
     }
+    func testAHalfSoftBrushFadesOnlyInItsOuterHalf() {
+        XCTAssertEqual(dab(.raise, softness: 0.5)[11], 0.52, accuracy: 1e-5, "a sixth from the edge is a third of 0.5")
+    }
+    func testABrushWithoutASizeStillReachesOneSampleAway() {
+        var sut = Terrain(n: 5, h: [Float](repeating: 0.5, count: 25))
+        sut.paint(at: [0.5, 0.45], radius: 0, softness: 0, flow: 1, level: 0, mode: .raise)
+        XCTAssertEqual(sut.h.filter { $0 > 0.5 }.count, 2)
+    }
     func testOnlyTheGroundUnderTheBrushChanges() {
         let changed = dab(.raise).enumerated().filter { $0.element != 0.5 }.map(\.offset)
         XCTAssertEqual(changed, [7, 11, 12, 13, 17])

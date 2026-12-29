@@ -93,6 +93,11 @@ final class AnimationTests: XCTestCase {
         let (sut, id) = moving([(0, 0), (1, 8), (2, 0)])
         assertNear([0.5, 1, 1.5].map { sut.at($0)[id]!.xf.pos.x }, [4.5, 8, 4.5])
     }
+    func testACurveDependsOnTheKeysAroundIt() {
+        let (sut, id) = moving([(0, 2), (1, 8), (2, 0), (3, 4)])
+        // half way, the four keys count -1/16, 9/16, 9/16 and -1/16
+        XCTAssertEqual(sut.at(1.5)[id]!.xf.pos.x, 4.125, accuracy: 1e-3)
+    }
     func testLoopsDecideWhatHappensAfterTheLastKey() {
         let expected: [(LoopMode, Float)] = [(.once, 8), (.repeat, 2), (.pendulum, 6), (.circular, 2)]
         for (loop, x) in expected {
@@ -115,6 +120,7 @@ final class AnimationTests: XCTestCase {
         let (closed, id) = moving([(0, 0), (1, 8), (2, 0)], loop: .circular)
         // the values around the first half are 8, 0, 8, 0, so it is steeper than an open curve
         XCTAssertEqual(closed.at(0.5)[id]!.xf.pos.x, 4, accuracy: 1e-3)
+        XCTAssertEqual(closed.at(1.5)[id]!.xf.pos.x, 4, accuracy: 1e-3)
     }
     func testATimeCurveCanPlayAnAnimationBackwards() {
         var (sut, id) = moving([(0, 0), (8, 8)])
@@ -202,6 +208,20 @@ final class AnimationTests: XCTestCase {
         let now = sut.at(1)[land.id]!.terrain!
         assertNear(now.h, [0.5, 0.5, 0.5, 0.5])
         XCTAssertEqual(now.clipLow, 0.4, accuracy: 1e-5)
+    }
+    func testLandGoesEvenlyFromOneKeyToTheNext() {
+        var sut = Scene(), land = Object(.terrain)
+        sut.objects = [land]
+        for (t, height, low, high) in [(0.0, Float(0.2), Float(0.2), Float(1)), (4, 1, 0.6, 0.6)] {
+            land.terrain = Terrain(n: 2, h: [Float](repeating: height, count: 4))
+            land.terrain!.clipLow = low
+            land.terrain!.clipHigh = high
+            sut.objects = [land]
+            sut.key(.terrain, land.id, at: t)
+        }
+        let now = sut.at(1)[land.id]!.terrain!
+        assertNear(now.h, [0.4, 0.4, 0.4, 0.4])
+        assertNear([now.clipLow, now.clipHigh], [0.3, 0.9])
     }
     func testATorusChangesItsThicknessWithItsTransformKeys() {
         var sut = Scene(), ring = Object(.torus)
