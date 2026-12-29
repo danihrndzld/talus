@@ -42,8 +42,10 @@ enum ModelIOReader {
         switch part.geometryType {
         case .triangles: return i
         case .quads:
-            return stride(from: 0, to: i.count - 3, by: 4)
-                .flatMap { [i[$0], i[$0 + 1], i[$0 + 2], i[$0], i[$0 + 2], i[$0 + 3]] }
+            let corners = [0, 1, 2, 0, 2, 3]
+            return stride(from: 0, to: i.count - 3, by: 4).flatMap { (quad: Int) -> [UInt32] in
+                corners.map { i[quad + $0] }
+            }
         default: return []
         }
     }
