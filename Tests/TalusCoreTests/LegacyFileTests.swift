@@ -135,6 +135,14 @@ final class LegacyFileTests: XCTestCase {
         XCTAssertEqual(o[1].terrain!.h, (0..<256).map { Float($0) / 255 })
         XCTAssertEqual(o[2].terrain!.h.filter { $0 == 1 }.count, 56)
     }
+    func testSkipsATerrainWithMissingHeights() throws {
+        var f = LegacyFile(isBig: true)
+        f.addObject("Cube 1")
+        f.addObject("Land", size: 900 + 300) { $0.put(16, 0x2ec) }
+        let i = try LegacyImport(f.data)
+        XCTAssertEqual(i.scene.objects.map(\.kind), [.cube])
+        XCTAssertTrue(i.notes.contains { $0.hasPrefix("1 objects could not be read") })
+    }
     func testNamesShapesByTheirDefaultNames() throws {
         var f = LegacyFile(isBig: true)
         let expected: [(String, Kind)] = [
