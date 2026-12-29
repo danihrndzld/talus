@@ -441,13 +441,9 @@ struct TerrainEditor: View {
                     }, end: { model.holding = false }
                 ).aspectRatio(1, contentMode: .fit)
                 BrushPicker(mode: $mode)
-                Grid(horizontalSpacing: Space.l, verticalSpacing: Space.s) {
-                    GridRow {
-                        Num("Brush size", $radius, 0.005...0.5); Num("Softness", $soft)
-                    }
-                    GridRow {
-                        Num("Flow", $flow); Num("Level", $level)
-                    }
+                VStack(spacing: Space.s) {
+                    Num("Brush size", $radius, 0.005...0.5); Num("Softness", $soft)
+                    Num("Flow", $flow); Num("Level", $level)
                 }.controlSize(.small)
             }.padding(Space.l).frame(minWidth: 352, maxHeight: .infinity, alignment: .top); Divider()
             settings.frame(width: Size.panel)

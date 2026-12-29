@@ -113,6 +113,7 @@ Don Norman asks what a control shows about itself. Steve Krug asks what makes pe
 | Feedback | A render that you stopped showed a green check | It shows a plain note |
 | Constraints | Back stayed on when there was no earlier view | It turns off, and so does Forward |
 | Mapping | The mix of two components of a texture sat below all of them | It sits in the component that it mixes in |
+| Affordance | The sliders of the brush were 40 points long, and shorter in a narrow window | Each one has its own row and takes its full width |
 | Mapping | Scale, turn and move of a texture were nine numbers without names | Each group has its name |
 | Do not make me think | "Boolean: Neutral, Positive, Negative" | "Combine: None, Add, Subtract, Intersect" |
 | Do not make me think | The hints over the picture never left | They leave after three moves; the View menu brings them back |
