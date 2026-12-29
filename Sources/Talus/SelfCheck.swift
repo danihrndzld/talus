@@ -35,27 +35,29 @@
             guard let v else { return nil }; if let p = v as? ViewportView { return p };
             for s in v.subviews { if let p = find(s) { return p } }; return nil
         }
+        static func event(
+            _ v: NSView, _ t: NSEvent.EventType, _ p: CGPoint, _ mods: NSEvent.ModifierFlags = [], _ clicks: Int = 1
+        ) {
+            guard
+                let ev = NSEvent.mouseEvent(
+                    with: t, location: v.convert(p, to: nil), modifierFlags: mods,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: v.window!.windowNumber, context: nil,
+                    eventNumber: 0, clickCount: clicks, pressure: 1)
+            else { return }
+            switch t {
+            case .leftMouseDown: v.mouseDown(with: ev)
+            case .leftMouseUp: v.mouseUp(with: ev)
+            case .rightMouseDown: v.rightMouseDown(with: ev)
+            case .rightMouseDragged: v.rightMouseDragged(with: ev)
+            case .rightMouseUp: v.rightMouseUp(with: ev)
+            default: v.mouseDragged(with: ev)
+            }
+        }
         static func mouse(
             _ v: NSView, _ from: CGPoint, _ to: CGPoint?, _ mods: NSEvent.ModifierFlags = [], clicks: Int = 1,
             right: Bool = false
         ) {
-            func e(_ t: NSEvent.EventType, _ p: CGPoint) {
-                let w = v.window!;
-                if let ev = NSEvent.mouseEvent(
-                    with: t, location: v.convert(p, to: nil), modifierFlags: mods,
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil,
-                    eventNumber: 0, clickCount: clicks, pressure: 1)
-                {
-                    switch t {
-                    case .leftMouseDown: v.mouseDown(with: ev);
-                    case .leftMouseUp: v.mouseUp(with: ev);
-                    case .rightMouseDown: v.rightMouseDown(with: ev);
-                    case .rightMouseDragged: v.rightMouseDragged(with: ev);
-                    case .rightMouseUp: v.rightMouseUp(with: ev);
-                    default: v.mouseDragged(with: ev)
-                    }
-                }
-            }
+            func e(_ t: NSEvent.EventType, _ p: CGPoint) { event(v, t, p, mods, clicks) }
             e(right ? .rightMouseDown : .leftMouseDown, from);
             if let t = to {
                 for i in 1...8 {
@@ -65,6 +67,27 @@
                         CGPoint(x: from.x + (t.x - from.x) * k, y: from.y + (t.y - from.y) * k))
                 }
             }; e(right ? .rightMouseUp : .leftMouseUp, to ?? from)
+        }
+        /// Pushes an object that rested on the ground at a height of `rest` against it, with its Y handle.
+        static func magnet(_ m: Model, _ v: ViewportView, _ id: UUID, _ rest: Float, _ shot: () -> Void) async {
+            func height() -> Float { m.shown[id]!.xf.pos.y - rest }
+            func pull(_ y: CGFloat, _ mods: NSEvent.ModifierFlags = []) -> Float {
+                guard let e = v.handles()?.1[1] else { return .nan }
+                mouse(v, e, CGPoint(x: e.x, y: e.y + y), mods); return height()
+            }
+            if let e = v.handles()?.1[1] {
+                let low = CGPoint(x: e.x, y: e.y + 120)
+                event(v, .leftMouseDown, e); event(v, .leftMouseDragged, low)
+                await wait(0.6); shot(); event(v, .leftMouseUp, low)
+            }
+            check(abs(height()) < 0.01, "the ground stops what is pushed down (\(height()))")
+            let up = pull(-15), free = pull(40, .option)
+            check(abs(up) < 0.01, "a short pull does not free it (\(up))")
+            check(free < -1, "Option takes it through the ground (\(free))")
+            var line = TimeMagnet(); let near = line.time(at: 103, 200, 10, [5], on: true)
+            check(near == 5 && line.holds, "the timeline holds at a key (\(near))")
+            m.magnet = false; let off = pull(15); m.magnet = true
+            check(off < free - 0.1, "without the magnet nothing holds it (\(off))"); m.toGround()
         }
         static func key(_ v: NSView, _ c: String, _ code: UInt16, _ mods: NSEvent.ModifierFlags = []) {
             if let e = NSEvent.keyEvent(
@@ -405,6 +428,7 @@
             if let (_, e) = v.handles() {
                 mouse(v, e[1], CGPoint(x: e[1].x, y: e[1].y - 40));
                 check(m.shown[ball]!.xf.pos.y > p1.y + 1, "the Y handle lifts it")
+                await wait(0.2); await magnet(m, v, ball, p1.y) { shot(w, dir.appendingPathComponent("23-magnet.png")) }
             } else {
                 check(false, "handles exist")
             }

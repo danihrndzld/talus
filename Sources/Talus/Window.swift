@@ -768,6 +768,7 @@ struct ObjectLibrary: View {
 // MARK: timeline strip
 struct TransportBar: View {
     @ObservedObject var model: Model; var shortcut = true
+    @State private var hold = TimeMagnet()
     var keys: [Double] {
         Array(
             Set(
@@ -835,10 +836,12 @@ struct TransportBar: View {
                     Rectangle().fill(.orange).frame(width: 7, height: 7).rotationEffect(.degrees(45)).position(
                         x: g.size.width * k / d, y: g.size.height / 2)
                 };
-                Capsule().fill(Color.accentColor).frame(width: 4, height: 18).position(
+                Capsule().fill(hold.holds ? Color.yellow : .accentColor).frame(width: 4, height: 18).position(
                     x: g.size.width * min(1, model.time / d), y: g.size.height / 2)
             }.contentShape(Rectangle()).gesture(
-                DragGesture(minimumDistance: 0).onChanged { model.setTime($0.location.x / g.size.width * d) })
+                DragGesture(minimumDistance: 0).onChanged {
+                    model.setTime(hold.time(at: $0.location.x, g.size.width, d, [0, d] + keys, on: model.magnet))
+                }.onEnded { _ in hold = TimeMagnet() })
         }.frame(height: 28).accessibilityRepresentation {
             Slider(
                 value: Binding {

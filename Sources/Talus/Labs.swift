@@ -774,9 +774,10 @@ struct MotionEditor: View {
                 Rectangle().fill(Color.accentColor).frame(width: 1).position(
                     x: model.time / length * g.size.width, y: g.size.height / 2)
                 ForEach(t.keys.times.indices, id: \.self) { k in
-                    KeyMark(name: name(t), time: t.keys.times[k], x: t.keys.times[k] / length * g.size.width) { x in
-                        let to = max(0, min(length, x / g.size.width * length))
-                        change(t.id, "Move Key") { $0.keys.move(k, to: to) }
+                    let time = t.keys.times[k]
+                    KeyMark(name: name(t), time: time, length: length, stops: stops(for: time), magnet: model.magnet) {
+                        let fps = Double(max(1, model.scene.timeline.fps)), to = ($0 * fps).rounded() / fps
+                        change(t.id, "Move Key") { $0.keys.move(k, to: max(0, min(length, to))) }
                     } delete: {
                         if t.keys.times.count > 1 {
                             change(t.id, "Delete Key") { $0.keys.remove(k) }
@@ -784,11 +785,15 @@ struct MotionEditor: View {
                             delete(t.id)
                         }
                     } go: {
-                        model.setTime(t.keys.times[k])
+                        model.setTime(time)
                     }
                 }
             }
         }
+    }
+    /// Where a dragged key holds: the start, the end, the current time and the keys of every track.
+    private func stops(for time: Double) -> [Double] {
+        [0, length, model.time] + model.scene.timeline.tracks.flatMap(\.keys.times).filter { $0 != time }
     }
     private func change(_ id: UUID, _ name: String, live: Bool = false, _ f: (inout Track) -> Void) {
         model.edit(name, live: live) { s in
@@ -891,15 +896,25 @@ struct MotionEditor: View {
     }
 }
 struct KeyMark: View {
-    let name: String, time: Double, x: CGFloat; let move: (CGFloat) -> Void, delete: () -> Void, go: () -> Void
-    @State private var d: CGFloat = 0
+    let name: String, time: Double, length: Double, stops: [Double], magnet: Bool
+    let move: (Double) -> Void, delete: () -> Void, go: () -> Void
+    @State private var dragged: Double?
+    @State private var hold = TimeMagnet()
     var body: some View {
         GeometryReader { g in
-            Rectangle().fill(.orange).frame(width: 9, height: 9).rotationEffect(.degrees(45))
-                .frame(width: 20, height: 20).contentShape(Rectangle()).position(x: x + d, y: g.size.height / 2)
+            let scale = g.size.width / max(0.01, length)
+            Rectangle().fill(hold.holds ? .yellow : .orange).frame(width: 9, height: 9).rotationEffect(.degrees(45))
+                .frame(width: 20, height: 20).contentShape(Rectangle()).position(
+                    x: (dragged ?? time) * scale, y: g.size.height / 2
+                )
                 .gesture(
-                    DragGesture(minimumDistance: 2).onChanged { d = $0.translation.width }.onEnded {
-                        let n = x + $0.translation.width; d = 0; move(n)
+                    DragGesture(minimumDistance: 2).onChanged {
+                        dragged = hold.time(
+                            at: time * scale + $0.translation.width, g.size.width, length, stops, on: magnet)
+                    }.onEnded { _ in
+                        if let dragged { move(dragged) }
+                        dragged = nil
+                        hold = TimeMagnet()
                     }
                 ).onTapGesture(perform: go).contextMenu { Button("Delete Key", role: .destructive, action: delete) }
                 .accessibilityElement().accessibilityLabel("\(name) key at \(String(format: "%.2f", time)) seconds")

@@ -20,7 +20,9 @@ final class ViewportView: NSView {
         base: [UUID: float4x4] = [:], pivot = V3(), marquee: CGRect?, readout: (String, CGPoint)?,
         anchor: (V3, Date, CGPoint)?, framed: UUID?,
         pull = SIMD2<Float>(), again = false, passed: [UUID] = [], hover: UUID?, near: Int?, hoverRound = 0,
-        held = Set<UInt16>(), walker: Timer?, stepped = Date()
+        held = Set<UInt16>(), walker: Timer?, stepped = Date(),
+        // how far the drag went before the last press or release of Option
+        hand: Hand?, turning = Magnet(), gone = V3(), facing = false
     private static let lookout = DispatchQueue(label: "app.talus.hover", qos: .userInitiated)
     enum Drag { case none, marquee, area, orbit, turn, pan, move, axis(Int), point(UUID, Int) }
     final class Overlay: NSView {
@@ -203,7 +205,7 @@ final class ViewportView: NSView {
                 }
             ; line(c + [c[0]], p); for q in c { line([cv.pos, q], p) }; NSColor.systemYellow.setStroke(); p.stroke()
         }
-        drawHandles();
+        drawTouch(line); drawHandles();
         if model.moving, !model.viewKind.isOrtho, let a = anchor, let c = pt(a.0) {
             let dot = NSBezierPath(ovalIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6)); dot.lineWidth = 1;
             NSColor.white.setFill(); dot.fill(); NSColor.black.withAlphaComponent(0.5).setStroke(); dot.stroke()
@@ -212,6 +214,19 @@ final class ViewportView: NSView {
             NSColor.controlAccentColor.withAlphaComponent(0.15).setFill(); q.fill(using: .sourceOver);
             NSColor.controlAccentColor.setStroke(); NSBezierPath(rect: q).stroke()
         }
+    }
+    /// The side of the box that holds to something, in the yellow of macOS guides.
+    private func drawTouch(_ line: ([V3], NSBezierPath) -> Void) {
+        guard let holds = hand?.holds, !holds.isEmpty, let b = model.box(model.shown) else { return }
+        let p = NSBezierPath(); p.lineWidth = 1.5
+        for h in holds {
+            let i = (h.axis + 1) % 3, j = (h.axis + 2) % 3
+            line(
+                [(b.0, b.0), (b.1, b.0), (b.1, b.1), (b.0, b.1), (b.0, b.0)].map { x, y in
+                    var q = V3(); q[h.axis] = h.high ? b.1[h.axis] : b.0[h.axis]; q[i] = x[i]; q[j] = y[j]; return q
+                }, p)
+        }
+        NSColor.systemYellow.setStroke(); p.stroke()
     }
     private static let axisColors = [NSColor.systemRed, .systemGreen, .systemBlue]
     /// The part under the pointer, or in the hand, is thicker.
@@ -392,11 +407,15 @@ final class ViewportView: NSView {
             side: V3 = (across + v.up * y) * v.scale
         ; return v.projection == .orthographic ? (v.pos + side, v.forward) : (v.pos, normalize(v.forward + side))
     }
-    /// Where the pointer meets the plane through the pivot: level ground, or facing the viewer with Option held.
+    /// The plane that things move on: level ground, or facing the viewer with Option held.
+    private func plane(facing: Bool) -> V3 {
+        let f = model.view(1).forward
+        return facing || model.viewKind.isOrtho || abs(f.y) < 0.02 ? f : V3(0, 1, 0)
+    }
+    /// Where the pointer meets the plane through the pivot.
     private func hit(_ p: CGPoint, facing: Bool) -> V3? {
-        let (o, d) = ray(p), v = model.view(1),
-            n = facing || model.viewKind.isOrtho || abs(v.forward.y) < 0.02 ? v.forward : V3(0, 1, 0), k = dot(d, n)
-        ; guard abs(k) > 1e-4 else { return nil }; let t = dot(pivot - o, n) / k;
+        let (o, d) = ray(p), n = plane(facing: facing), k = dot(d, n)
+        guard abs(k) > 1e-4 else { return nil }; let t = dot(pivot - o, n) / k;
         return t > 0 && t < 20000 ? o + d * t : nil
     }
     /// The object at a point of the view, as if the ones in `gone` were not there.
@@ -449,10 +468,15 @@ final class ViewportView: NSView {
     override func mouseDown(with e: NSEvent) {
         window?.makeFirstResponder(self); let p = convert(e.locationInWindow, from: nil);
         if hypot(p.x - start.x, p.y - start.y) > 4 { passed = [] }; start = p; previous = p;
-        moved = false; drag = .none; again = false; if model.drawingRegion { drag = .area; return };
+        moved = false; drag = .none; again = false; gone = .zero; model.holding = true;
+        if model.drawingRegion { drag = .area; return };
         if model.run.showing { model.run.showing = false }; let s = model.shown
         if e.modifierFlags.contains(.control) { roam(e, .orbit); return };
-        if e.modifierFlags.contains(.option) && model.selection.isEmpty { roam(e, .orbit); return }
+        if e.modifierFlags.contains(.option), model.selection.isEmpty,
+            [nil, .plane, .slab].contains(pick(p).flatMap { s[$0]?.kind })
+        {
+            roam(e, .orbit); return
+        }
         if let o = model.primary, o.kind == .path, model.selection.count == 1, let m = s.worlds()[o.id] {
             for (i, q) in o.points.enumerated() {
                 if let c = project(m.point(q)), hypot(c.x - p.x, c.y - p.y) < 8 {
@@ -460,6 +484,7 @@ final class ViewportView: NSView {
                 }
             }
         }
+        facing = e.modifierFlags.contains(.option)
         if let i = axis(at: p) { drag = .axis(i); grab(i, p); begin(); return }
         guard let id = pick(p) else {
             drag = .marquee; if !e.modifierFlags.contains(.shift) { model.selection = [] }; return
@@ -479,11 +504,44 @@ final class ViewportView: NSView {
         previous = convert(e.locationInWindow, from: nil); start = previous; _ = hold(start, fresh: true);
         drag = model.viewKind.isOrtho ? .pan : d
     }
-    private func begin() { base = model.shown.worlds(); if let b = model.box(model.shown) { pivot = (b.0 + b.1) / 2 } }
-    override func mouseDragged(with e: NSEvent) {
-        let p = convert(e.locationInWindow, from: nil), dx = Float(p.x - previous.x), dy = Float(p.y - previous.y);
+    private func begin() {
+        let s = model.shown; base = s.worlds(); if let b = model.box(s) { pivot = (b.0 + b.1) / 2 }
+        hand = Hand(s, moving: Set(model.tops(s).map { s.objects[$0].id })); turning = Magnet(grab: 4, keep: 10)
+    }
+    /// Where a unit along an axis goes on the screen, and how far one point of the screen moves things along it.
+    private func along(_ i: Int) -> (way: SIMD2<Float>, point: Float) {
+        let l = max(0.5, length(pivot - model.view(1).pos) * 0.02); var u = V3.zero; u[i] = l
+        guard let c = project(pivot), let q = project(pivot + u) else { return (.zero, 0.2) }
+        let way = flat(q) - flat(c), n = length(way)
+        // an axis that points at the viewer has no way on the screen, so up and down move along it
+        return n > 0.1 ? (way / n, l / n) : (SIMD2(0, -1), 0.2)
+    }
+    /// Moves the selection to `d`, or to what holds it near there.
+    private func carry(_ d: V3, _ axes: [Int], level: Bool, free: Bool, _ p: CGPoint) {
+        guard var h = hand else { return }; let ids = model.tops(model.shown).map { model.shown.objects[$0].id }
+        let point = V3(along(0).point, along(1).point, along(2).point)
+        if h.move(model.snapped(d), along: axes, point: point, level: level, free: free || !model.magnet) {
+            Haptics.tap()
+        }
+        hand = h; let hint = h.pull > 12 ? "⌥ goes through" : nil
+        readout = ([Self.words(gone + h.at), h.words, hint].compactMap { $0 }.joined(separator: " · "), p)
+        model.transform("Move", live: true) { n, _ in
+            var m = self.base[ids[n]]!; m[3] += SIMD4(h.at, 0); return m
+        }
+    }
+    override func mouseDragged(with e: NSEvent) { follow(convert(e.locationInWindow, from: nil), e.modifierFlags) }
+    /// Shift and Option work at once, also while the pointer rests.
+    override func flagsChanged(with e: NSEvent) {
+        super.flagsChanged(with: e)
+        switch drag {
+        case .move, .axis: follow(previous, e.modifierFlags)
+        default: break
+        }
+    }
+    private func follow(_ p: CGPoint, _ keys: NSEvent.ModifierFlags) {
+        let dx = Float(p.x - previous.x), dy = Float(p.y - previous.y);
         previous = p; if hypot(p.x - start.x, p.y - start.y) > 3 { moved = true }; guard moved else { return };
-        let shift = e.modifierFlags.contains(.shift), opt = e.modifierFlags.contains(.option)
+        let shift = keys.contains(.shift), opt = keys.contains(.option)
         let s = model.shown, ids = model.tops(s).map { s.objects[$0].id }
         switch drag {
         case .none: break
@@ -507,35 +565,28 @@ final class ViewportView: NSView {
                 x: min(p.x, start.x), y: min(p.y, start.y), width: abs(p.x - start.x), height: abs(p.y - start.y));
             overlay.needsDisplay = true
         case .move:
+            // Option changes the plane, so the drag goes on from where the object is now
+            if opt != facing { facing = opt; gone += hand?.at ?? .zero; start = p; begin() }
             guard let a = hit(start, facing: opt), let b = hit(p, facing: opt) else { return }; var d = b - a;
+            let n = plane(facing: opt); var axes = (0..<3).filter { abs(n[$0]) < 0.99 }
             if shift {
                 let k = abs(d.x) > abs(d.y) && abs(d.x) > abs(d.z) ? 0 : abs(d.y) > abs(d.z) ? 1 : 2;
-                for i in 0..<3 where i != k { d[i] = 0 }
-            }; d = model.snapped(d); readout = (Self.words(d), p);
-            model.transform("Move", live: true) { n, _ in
-                var m = self.base[ids[n]]!; m[3] += SIMD4(d, 0); return m
+                for i in 0..<3 where i != k { d[i] = 0 }; axes = [k]
             }
+            carry(d, axes, level: abs(n.y) > 0.99, free: opt, p)
         case .axis(let i):
-            var u = V3.zero; u[i] = 1;
-            guard let c = project(pivot),
-                let q = project(pivot + u * max(0.5, length(pivot - model.view(1).pos) * 0.02))
-            else { return };
-            let l = max(0.001, length(pivot - model.view(1).pos) * 0.02), dir = CGPoint(x: q.x - c.x, y: q.y - c.y),
-                n2 = dir.x * dir.x + dir.y * dir.y
-            ;
-            let along =
-                n2 > 0.01
-                ? Float(((p.x - start.x) * dir.x + (p.y - start.y) * dir.y) / n2) * max(0.5, l)
-                : Float(start.y - p.y) * 0.2
-            var t = matrix_identity_float4x4, k = matrix_identity_float4x4; t[3] = SIMD4(pivot, 1)
+            var u = V3.zero; u[i] = 1; var t = matrix_identity_float4x4, k = t; t[3] = SIMD4(pivot, 1)
             switch model.tool {
             case .move:
-                let d = model.snapped(u * along); readout = (Self.words(d), p);
-                model.transform("Move", live: true) { n, _ in
-                    var m = self.base[ids[n]]!; m[3] += SIMD4(d, 0); return m
-                }
+                let (way, point) = along(i)
+                carry(u * dot(flat(p) - flat(start), way) * point, [i], level: false, free: opt, p)
             case .rotate:
                 var a = Handle.turn(flat(p) - flat(start), along: pull) / deg; if shift { a = (a / 15).rounded() * 15 };
+                let eighth = (a / 45).rounded(), stops = [eighth - 1, eighth, eighth + 1].filter { $0 != 0 }
+                let r = turning.move(
+                    a, stops.map { Magnet.Contact("\($0)", $0 * 45) }, point: 1 / max(1, length(pull)) / deg,
+                    free: opt || shift || !model.magnet)
+                a = r.at; if r.caught { Haptics.tap() }
                 readout = ("\(String(format: "%.0f", a))°", p); k = float4x4(simd_quatf(angle: a * deg, axis: u));
                 model.transform("Rotate", live: true) { n, _ in t * k * t.inverse * self.base[ids[n]]! }
             case .scale:
@@ -593,7 +644,8 @@ final class ViewportView: NSView {
                 model.region = nil; model.note = nil
             }
         }
-        if again && !moved { behind() }; marquee = nil; readout = nil; drag = .none; overlay.needsDisplay = true;
+        if again && !moved { behind() }; marquee = nil; readout = nil; drag = .none; hand = nil; model.holding = false;
+        overlay.needsDisplay = true;
         if !moved && e.modifierFlags.contains(.control) {
             NSMenu.popUpContextMenu(menu(at: convert(e.locationInWindow, from: nil)), with: e, for: self)
         }
@@ -744,6 +796,7 @@ final class ViewportView: NSView {
             case "r": model.tool = .scale;
             case "f": model.frame(all: big > 1);
             case "g": model.guides.toggle();
+            case "n": model.magnet.toggle(); model.note = Note(model.magnet ? "Magnet on" : "Magnet off")
             case "c": model.drawRegion();
             case "?": model.showKeys = true;
             default: super.keyDown(with: e)

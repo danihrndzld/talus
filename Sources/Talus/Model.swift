@@ -52,6 +52,8 @@ final class Model: ReferenceFileDocument {
     @Published var showTimeline = Prefs.kept("timeline", true) {
         didSet { Prefs.d.set(showTimeline, forKey: "timeline") }
     }; @Published var snapToGrid = Prefs.kept("snap", false) { didSet { Prefs.d.set(snapToGrid, forKey: "snap") } };
+    /// Whether what people drag holds at the places that it touches.
+    @Published var magnet = Prefs.kept("magnet", true) { didSet { Prefs.d.set(magnet, forKey: "magnet") } }
     @Published var grid = Float(max(0.01, Prefs.kept("grid", 5.0))) {
         didSet { Prefs.d.set(Double(grid), forKey: "grid") }
     }

@@ -166,6 +166,8 @@ struct ToolItems: View {
 struct SnapItems: View {
     @ObservedObject var model: Model
     var body: some View {
+        Toggle("Magnet", isOn: $model.magnet).help("Hold things at what they touch while you drag them (N)")
+        Divider()
         Toggle("Snap to Grid While Moving", isOn: $model.snapToGrid)
         Picker("Grid Size", selection: $model.grid) {
             ForEach(Array(Set([0.5, 1, 2, 5, 10, 20, 50, model.grid])).sorted(), id: \.self) {

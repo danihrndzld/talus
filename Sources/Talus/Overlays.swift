@@ -286,6 +286,7 @@ struct KeyGuide: View {
             "Objects",
             [
                 ("Move, rotate or scale", "W  E  R"), ("Select what is behind", "Click again"),
+                ("Let go of what holds it", "⌥ while dragging"), ("Magnet on or off", "N"),
                 ("Next object", "Tab"), ("Nudge, ten times farther with ⇧", "Arrows, Page Up, Page Down"),
                 ("Drop to the ground", "End"), ("Deselect, or close what is open", "Esc"),
             ]

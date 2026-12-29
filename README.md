@@ -34,6 +34,7 @@ Talus rendered every picture here. The scenes are in [`Examples`](Examples), so 
 - **Materials:** 15 channels, four texture slots and 27 kinds of noise, on surfaces or inside volumes.
 - **Skies:** sun, moon, stars, comets, rainbows, haze, fog and two cloud layers.
 - **Modelling:** primitives, booleans, groups, lattices, stones, meshes and five kinds of light.
+- **Magnet:** what you drag stops at the ground, follows the land, and holds at water, flat tops and the sides of cubes. Keys hold in the timeline. Hold <kbd>⌥</kbd> to go through.
 - **Animation:** keys and time curves for objects, materials, lights, terrain, camera and sky, plus paths.
 - **Rendering:** a Metal ray tracer that keeps going while you edit. It makes pictures, 360° panoramas, and H.264, ProRes or PNG animations.
 - **Files:** reads OBJ, STL, PLY, USD, 3DS, DXF, LWO, VRML and height maps. Writes OBJ, STL, DXF, VRML and USDA.
@@ -64,6 +65,8 @@ Finished pictures go to `~/Pictures/Talus`. You can turn this off in Settings, w
 | <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> | Move, rotate, scale |
 | Right button with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, <kbd>Q</kbd> <kbd>E</kbd> | Walk, go down or up. Add <kbd>⇧</kbd> to go four times faster. |
 | Click again in the same place | Select what is behind |
+| <kbd>⌥</kbd> while dragging | Go through the ground and past everything else that holds |
+| <kbd>N</kbd> | Turn the magnet on or off |
 | <kbd>F</kbd>, <kbd>⇧F</kbd> | Frame the selection, or everything |
 | <kbd>⌘1</kbd>, <kbd>⌘2</kbd> | See through the camera, or in perspective |
 | <kbd>⌥⌘0</kbd> | Put the camera where the view is |
