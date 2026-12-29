@@ -20,7 +20,7 @@ extension Renderer {
 
         init(
             _ r: Renderer, _ g: GPUScene, view: View, width: Int, height: Int, mode: RenderMode, time: Double,
-            options: RenderOptions, progressive: Bool
+            options: RenderOptions, block: Int
         ) throws {
             self.r = r
             self.g = g
@@ -32,7 +32,7 @@ extension Renderer {
             self.options = options
             ids = g.ids
             region = (0, 0, width, height)
-            coarse = progressive ? 16 : 1
+            coarse = max(1, block)
             buffers = try r.buffers(g)
             pictures = try r.textures(g.pictures)
             let d = MTLTextureDescriptor.texture2DDescriptor(
@@ -46,7 +46,7 @@ extension Renderer {
             accum = a
             texture = t
         }
-        /// Renders one pass: coarse blocks first (16, 4, then full size), then one more sample per pixel each call.
+        /// Renders one pass: coarse blocks first (the given size, 4, then full size), then one more sample per pixel each call.
         public func step(cancelled: () -> Bool = { false }) throws {
             let start = Date()
             let uniforms = g.uniforms(

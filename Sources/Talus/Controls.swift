@@ -37,7 +37,7 @@ struct Vec: View {
     private static let axes = ["X", "Y", "Z"]
     var body: some View {
         Row(label) {
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 ForEach(0..<3, id: \.self) { i in
                     Scrub(
                         label: Self.axes[i],
@@ -53,9 +53,10 @@ struct Vec: View {
                         } set: {
                             v[i] = $0
                         },
-                        format: .number.precision(.fractionLength(0...2))
+                        format: .number.precision(.fractionLength(0...(abs(v[i]) < 10 ? 2 : abs(v[i]) < 100 ? 1 : 0)))
                     ).labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
-                        .monospacedDigit().accessibilityLabel("\(label) \(Self.axes[i])")
+                        .font(.system(size: 12).monospacedDigit()).help("\(v[i])").accessibilityLabel(
+                            "\(label) \(Self.axes[i])")
                 }
             }
         }

@@ -53,7 +53,7 @@ public final class Renderer {
     }
     public func job(
         _ s: Scene, view: View? = nil, width: Int, height: Int, mode: RenderMode = .beauty, time: Double = 0,
-        selection: Set<UUID> = [], options: RenderOptions? = nil, progressive: Bool = false
+        selection: Set<UUID> = [], options: RenderOptions? = nil, block: Int = 1
     ) throws -> Job {
         guard (1...16384).contains(width), (1...16384).contains(height) else {
             throw RenderError.failed("picture size must be between 1 and 16384 pixels")
@@ -62,7 +62,7 @@ public final class Renderer {
             try Job(
                 self, GPUScene(s, selection: selection, cache: cache), view: view ?? View(s.camera), width: width,
                 height: height, mode: mode, time: time, options: options ?? RenderOptions(s.render),
-                progressive: progressive)
+                block: block)
         }
     }
     public func image(

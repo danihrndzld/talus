@@ -27,7 +27,8 @@
             for s in v.subviews { if let p = find(s) { return p } }; return nil
         }
         static func mouse(
-            _ v: NSView, _ from: CGPoint, _ to: CGPoint?, _ mods: NSEvent.ModifierFlags = [], clicks: Int = 1
+            _ v: NSView, _ from: CGPoint, _ to: CGPoint?, _ mods: NSEvent.ModifierFlags = [], clicks: Int = 1,
+            right: Bool = false
         ) {
             func e(_ t: NSEvent.EventType, _ p: CGPoint) {
                 let w = v.window!;
@@ -39,17 +40,22 @@
                     switch t {
                     case .leftMouseDown: v.mouseDown(with: ev);
                     case .leftMouseUp: v.mouseUp(with: ev);
+                    case .rightMouseDown: v.rightMouseDown(with: ev);
+                    case .rightMouseDragged: v.rightMouseDragged(with: ev);
+                    case .rightMouseUp: v.rightMouseUp(with: ev);
                     default: v.mouseDragged(with: ev)
                     }
                 }
             }
-            e(.leftMouseDown, from);
+            e(right ? .rightMouseDown : .leftMouseDown, from);
             if let t = to {
                 for i in 1...8 {
                     let k = CGFloat(i) / 8;
-                    e(.leftMouseDragged, CGPoint(x: from.x + (t.x - from.x) * k, y: from.y + (t.y - from.y) * k))
+                    e(
+                        right ? .rightMouseDragged : .leftMouseDragged,
+                        CGPoint(x: from.x + (t.x - from.x) * k, y: from.y + (t.y - from.y) * k))
                 }
-            }; e(.leftMouseUp, to ?? from)
+            }; e(right ? .rightMouseUp : .leftMouseUp, to ?? from)
         }
         static func key(_ v: NSView, _ c: String, _ code: UInt16, _ mods: NSEvent.ModifierFlags = []) {
             if let e = NSEvent.keyEvent(
@@ -63,6 +69,75 @@
         static func until(_ s: Double, _ ok: () -> Bool) async -> Bool {
             let end = Date().addingTimeInterval(s); while !ok() { if Date() > end { return false }; await wait(0.05) };
             return true
+        }
+        /// A turn of the wheel, or a slide of two fingers when `fine`.
+        static func scroll(_ v: NSView, _ p: CGPoint, _ x: Int32, _ y: Int32, fine: Bool) {
+            guard
+                let c = CGEvent(
+                    scrollWheelEvent2Source: nil, units: fine ? .pixel : .line, wheelCount: 2, wheel1: y, wheel2: x,
+                    wheel3: 0)
+            else { check(false, "a scroll event exists"); return }
+            // an event without a window counts from the bottom left of the main screen
+            let w = v.convert(p, to: nil);
+            c.location = CGPoint(x: w.x, y: CGDisplayBounds(CGMainDisplayID()).height - w.y);
+            if let e = NSEvent(cgEvent: c) { v.scrollWheel(with: e) }
+        }
+        static func apart(_ a: CGPoint?, _ b: CGPoint?) -> CGFloat {
+            guard let a, let b else { return .infinity }; return hypot(a.x - b.x, a.y - b.y)
+        }
+        /// Orbit, zoom, pan, history, the lock and the camera, with real events.
+        static func navigating(_ m: Model, _ w: NSWindow, _ v: ViewportView, _ dir: URL, _ ball: UUID) async {
+            m.viewKind = .camera; m.display = .both; m.selection = [ball]; m.cameraFollows = false; await wait(0.5);
+            let cam = m.scene.camera.v, keys = m.scene.timeline, top = m.shown[ball]!,
+                spot = top.xf.pos + V3(0, 0, -top.xf.scale.z / 2)
+            ;
+            func at() -> CGPoint? { v.project(spot) }
+            // the surface under the pointer is near the front of the sphere
+            guard let p = at() else { check(false, "the sphere is in the picture"); return };
+            mouse(v, p, CGPoint(x: p.x + 80, y: p.y + 30), right: true);
+            check(m.viewKind == .director && m.eye != cam, "a right drag orbits in the perspective view");
+            check(apart(at(), p) < 12, "the place under the pointer stays (\(apart(at(), p)) points away)");
+            check(m.scene.camera.v == cam && m.scene.timeline == keys, "orbiting leaves the camera and its keys alone");
+            await wait(0.1); shot(w, dir.appendingPathComponent("20-orbit.png"));
+            check(await until(2) { !m.moving }, "the view comes to rest"); let one = m.eye;
+            let q = at()!; scroll(v, q, 0, 3, fine: false);
+            check(
+                length(m.eye.pos - spot) < length(one.pos - spot) - 1 && apart(at(), q) < 12,
+                "the wheel moves closer to what is under the pointer (\(apart(at(), q)) points away)");
+            await wait(0.4); let two = m.eye; scroll(v, at()!, 30, 0, fine: true);
+            check(abs(m.eye.yaw - two.yaw - 12) < 0.1, "two fingers orbit (\(m.eye.yaw - two.yaw)°)");
+            Prefs.d.set(true, forKey: "fingersPan"); let yaw = m.eye.yaw, pos = m.eye.pos;
+            scroll(v, at()!, 30, 0, fine: true); Prefs.d.removeObject(forKey: "fingersPan");
+            check(m.eye.yaw == yaw && m.eye.pos != pos, "two fingers pan when the setting says so"); await wait(0.4);
+            m.zoom(0.2); await wait(0.4); let three = m.eye; m.selection = [ball]; m.frame();
+            check(await until(2) { !m.moving } && m.eye != three, "F frames the sphere"); let framed = m.eye;
+            m.back(); check(await until(2) { m.eye == three }, "⌘[ goes back"); await wait(0.3); m.forward();
+            check(await until(2) { m.eye == framed }, "⌘] goes forward"); await wait(0.3);
+            for _ in 0..<400 { m.orbit(0, -2) };
+            check(m.eye.pos.y >= 0.5 && m.eye.pos.y < 3, "orbiting stays above the ground (\(m.eye.pos.y))");
+            await wait(0.3); let here = m.eye; m.cameraFollows = true; m.see(.camera);
+            check(m.viewKind == .camera && m.scene.camera.v == cam, "⌘1 shows the camera and does not move it");
+            m.orbit(20, 0); check(m.scene.camera.v != cam && m.viewKind == .camera, "the open lock moves the camera");
+            await wait(0.3); m.undo?.undo(); check(m.scene.camera.v == cam, "undo returns the camera");
+            m.cameraFollows = false; m.see(.director);
+            check(await until(2) { !m.moving } && m.eye == here, "⌘2 returns to the same perspective");
+            m.cameraFollows = true; m.back();
+            check(m.scene.camera.v == cam, "going back to the camera view leaves it there");
+            m.cameraFollows = false; m.see(.director); _ = await until(2) { !m.moving };
+            m.placeCamera(); check(m.scene.camera.v == here && m.viewKind == .camera, "⌥⌘0 puts the camera here");
+            await wait(0.3); m.undo?.undo(); check(m.scene.camera.v == cam, "undo returns the camera again");
+            m.see(.top); await wait(0.4); let s = m.orthoScale, r = CGPoint(x: v.area.midX + 90, y: v.area.midY + 40);
+            let spot2 = m.shown[ball]!.xf.pos, far = apart(v.project(spot2), r); scroll(v, r, 0, 2, fine: false);
+            check(
+                m.orthoScale < s && abs(apart(v.project(spot2), r) / far - CGFloat(s / m.orthoScale)) < 0.02,
+                "a flat view also zooms at the pointer");
+            let c = m.orthoCentre; mouse(v, r, CGPoint(x: r.x + 40, y: r.y), right: true);
+            check(m.viewKind == .top && m.orthoCentre != c, "a right drag slides a flat view");
+            check(
+                AxisBall.hit(CGPoint(x: AxisBall.side / 2, y: AxisBall.side / 2), m.view(1)) == .top,
+                "the ball shows the top in the top view");
+            m.leaveFlat(); check(m.viewKind == .director && m.view(1).forward.y < -0.99, "the ball leaves a flat view");
+            m.viewKind = .camera; await wait(0.3)
         }
         /// Rendering in the window, its card, files, history, areas, stopping, movies, keys and the context menu.
         static func rendering(_ m: Model, _ w: NSWindow, _ v: ViewportView, _ dir: URL, _ ball: UUID) async {
@@ -172,9 +247,12 @@
             // keys, menu, panels, messages
             key(v, "e", 14); check(m.tool == .rotate, "E rotates"); key(v, "r", 15);
             check(m.tool == .scale, "R scales"); key(v, "w", 13); check(m.tool == .move, "W moves");
-            let cam = m.scene.camera.v; key(v, "@", 19, [.option, .shift]); m.camera { $0.v.yaw += 30 };
+            let cam = m.scene.camera.v; key(v, "@", 19, [.option, .shift]); m.navigate { $0.yaw += 30 };
             key(v, "2", 19, .option);
-            check(m.scene.camera.v == cam && m.scene.savedCameras[1] == cam, "⌥⇧2 saves a view and ⌥2 returns to it");
+            check(
+                await until(2) { m.eye == cam } && m.scene.savedCameras[1] == cam,
+                "⌥⇧2 saves a view and ⌥2 returns to it");
+            m.viewKind = .camera; await wait(0.3);
             m.selection = [];
             if let c = v.project(m.shown[ball]!.xf.pos) {
                 let t = v.menu(at: c).items.map(\.title);
@@ -297,7 +375,8 @@
             check(m.scene.timeline.tracks.first?.keys.times.count == 2, "moving a keyed object adds a key");
             m.setTime(1.5); let mid = m.shown[cube]!.xf.pos.y - a0.y;
             check(abs(mid - 20) < 3, "it is half way at half time (\(mid))"); m.setTime(0);
-            check(length(m.shown[cube]!.xf.pos - a0) < 0.01, "it is back at the start"); m.camera { $0.v.yaw += 5 };
+            check(length(m.shown[cube]!.xf.pos - a0) < 0.01, "it is back at the start");
+            m.edit("c") { $0.camera.v.yaw += 5 };
             check(m.scene.timeline.tracks.count == 1, "an unkeyed camera stays unkeyed")
             // save and load
             let u = dir.appendingPathComponent("check.talus");
@@ -326,7 +405,7 @@
                 check(w.attachedSheet != nil, "\(l.rawValue) opens");
                 shot(w.attachedSheet, dir.appendingPathComponent("lab-\(l.rawValue).png")); m.lab = nil; await wait(0.7)
             }
-            await rendering(m, w, v, dir, ball)
+            await navigating(m, w, v, dir, ball); await rendering(m, w, v, dir, ball)
             do {
                 var t = m.shown; t.objects[t.index(ball)!].url = "https://example.com/?a=1&b=\"2\"";
                 let j = try Renderer.shared.get().job(t, width: 320, height: 180, mode: .objectID); try j.step();

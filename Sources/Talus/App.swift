@@ -7,7 +7,11 @@ struct TalusApp: App {
     var body: some SwiftUI.Scene {
         DocumentGroup(newDocument: { Model() }) { MainView(model: $0.document) }.defaultSize(width: 1320, height: 820)
             .commands { Commands2() };
-        Settings { SavingOptions().padding(20).frame(width: 440) }
+        Settings {
+            VStack(alignment: .leading, spacing: 16) {
+                FingerOptions(); Divider(); SavingOptions()
+            }.padding(20).frame(width: 440)
+        }
     }
 }
 final class Delegate: NSObject, NSApplicationDelegate {
@@ -108,13 +112,17 @@ struct Commands2: Commands {
         }
         CommandGroup(before: .toolbar) {
             ForEach(Array(ViewKind.allCases.enumerated()), id: \.element) { i, k in
-                b("\(k.rawValue) View", KeyEquivalent(Character("\(i + 1)"))) { $0.viewKind = k }
-            }; Divider(); b("Frame Selection", "f", [.command, .option]) { $0.frame() };
+                b("\(k.rawValue) View", KeyEquivalent(Character("\(i + 1)"))) { $0.see(k) }
+            }; Divider(); b("Put Camera at This View", "0", [.command, .option]) { $0.placeCamera() };
+            b("Previous View", "[") { $0.back() }; b("Next View", "]") { $0.forward() };
+            b("Frame Selection", "f", [.command, .option]) { $0.frame() };
+            b("Frame Everything") { $0.frame(all: true) };
             b("Next Display Style", "w", [.command, .option]) { m in
                 let a = Display.allCases; m.display = a[(a.firstIndex(of: m.display)! + 1) % a.count]
             }; b("Show Only Selection") { $0.solo.toggle() }; b("Show or Hide Timeline") { $0.showTimeline.toggle() };
             b("Show or Hide Side Panels", "\\") { _ in Prefs.d.set(!Prefs.d.bool(forKey: "panels"), forKey: "panels") };
-            b("Show or Hide Composition Grid") { $0.guides.toggle() }; Divider()
+            b("Show or Hide Composition Grid") { $0.guides.toggle() };
+            b("Show or Hide Hints") { $0.hints.toggle() }; Divider()
         }
         CommandGroup(before: .help) { b("Keys in the Picture") { $0.showKeys.toggle() } }
     }

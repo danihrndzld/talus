@@ -17,7 +17,8 @@ final class ViewportView: NSView {
         var scene: Scene, view: String, size: CGSize, mode: RenderMode, time: Double, samples: Int
     }
     private var last: Request?, drag = Drag.none, start = CGPoint.zero, previous = CGPoint.zero, moved = false,
-        base: [UUID: float4x4] = [:], pivot = V3(), marquee: CGRect?, readout: (String, CGPoint)?
+        base: [UUID: float4x4] = [:], pivot = V3(), marquee: CGRect?, readout: (String, CGPoint)?,
+        anchor: (V3, Date, CGPoint)?, framed: UUID?
     enum Drag { case none, marquee, area, orbit, turn, pan, move, axis(Int), point(UUID, Int) }
     final class Overlay: NSView {
         weak var owner: ViewportView?; override var isFlipped: Bool { true };
@@ -90,10 +91,13 @@ final class ViewportView: NSView {
             }; for i in s.objects.indices where !keep.contains(s.objects[i].id) { s.objects[i].hidden = true }
         }
         s.timeline = Timeline();
-        let k = window?.backingScaleFactor ?? 2, scale = min(k, 1600 / r.width), v = model.view(size.x / size.y);
+        let k = window?.backingScaleFactor ?? 2, scale = min(k, 1600 / r.width),
+            v = model.view(size.x / size.y)
+        ;
         let q = Request(
             scene: s, view: "\(v)", size: CGSize(width: r.width * scale, height: r.height * scale), mode: model.mode,
-            time: model.time, samples: model.playing ? 1 : run.running ? 4 : max(4, min(64, s.render.samples)));
+            time: model.time,
+            samples: model.playing ? 1 : run.running ? 4 : max(4, min(64, s.render.samples)));
         guard q != last else { return }; last = q
         live.start(
             s, view: v, width: Int(q.size.width), height: Int(q.size.height), mode: q.mode, time: q.time,
@@ -195,6 +199,10 @@ final class ViewportView: NSView {
                     withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: col])
             }
         }
+        if model.moving, !model.viewKind.isOrtho, let a = anchor, let c = pt(a.0) {
+            let dot = NSBezierPath(ovalIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6)); dot.lineWidth = 1;
+            NSColor.white.setFill(); dot.fill(); NSColor.black.withAlphaComponent(0.5).setStroke(); dot.stroke()
+        }
         if let q = marquee {
             NSColor.controlAccentColor.withAlphaComponent(0.15).setFill(); q.fill(using: .sourceOver);
             NSColor.controlAccentColor.setStroke(); NSBezierPath(rect: q).stroke()
@@ -283,14 +291,37 @@ final class ViewportView: NSView {
             let ps = o.kind == .path ? o.points : [.zero];
             for q in ps { if let c = project(w[o.id]!.point(q)), hypot(c.x - p.x, c.y - p.y) < 12 { return o.id } }
         }
+        return probe(p)?.id
+    }
+    /// The object at a point of the picture and where its surface is, from one ray.
+    private func probe(_ p: CGPoint) -> (id: UUID, at: V3)? {
+        let s = model.shown;
         guard area.contains(p), let r = try? Renderer.shared.get(),
             let j = try? r.job(
                 s, view: model.view(size.x / size.y), width: Int(size.x), height: Int(size.y), mode: .objectID)
         else { return nil }
         let x = max(0, min(Int(size.x) - 1, Int(p.x - area.minX))),
             y = max(0, min(Int(size.y) - 1, Int(p.y - area.minY)))
-        ; j.region = (x, y, 1, 1); guard (try? j.step()) != nil else { return nil }; let id = Int(j.pixel(x, y).x) - 1;
-        return j.ids.indices.contains(id) ? j.ids[id] : nil
+        ; j.region = (x, y, 1, 1); guard (try? j.step()) != nil else { return nil };
+        let q = j.pixel(x, y), id = Int(q.x) - 1, (o, d) = ray(p);
+        return j.ids.indices.contains(id) ? (j.ids[id], o + d * q.y) : nil
+    }
+    /// The point that a gesture moves around: the surface under the pointer, else the ground, else the selection. It stays the same until the gesture ends.
+    private func hold(_ p: CGPoint, fresh: Bool = false) -> V3 {
+        if !fresh, let a = anchor, Date().timeIntervalSince(a.1) < 0.3, hypot(a.2.x - p.x, a.2.y - p.y) < 6 {
+            anchor?.1 = Date(); return a.0
+        }
+        let v = model.view(1), (o, d) = ray(p); var at = model.middle;
+        if model.viewKind.isOrtho {
+            at = o + d * dot(model.orthoCentre - o, d)
+        } else if let q = probe(p)?.at {
+            at = q
+        } else if d.y < -0.02, o.y > 0, -o.y / d.y < 2000 {
+            at = o - d * (o.y / d.y)
+        } else if model.selection.isEmpty {
+            at = o + d * max(1, dot(model.middle - v.pos, v.forward))
+        }
+        anchor = (at, Date(), p); return at
     }
     private func outer(_ id: UUID) -> UUID {
         var id = id; let s = model.shown; while let p = s[id]?.parent, s[p]?.kind == .group { id = p }; return id
@@ -299,8 +330,8 @@ final class ViewportView: NSView {
         window?.makeFirstResponder(self); let p = convert(e.locationInWindow, from: nil); start = p; previous = p;
         moved = false; drag = .none; if model.drawingRegion { drag = .area; return };
         if model.run.showing { model.run.showing = false }; let s = model.shown
-        if e.modifierFlags.contains(.control) { drag = .orbit; return };
-        if e.modifierFlags.contains(.option) && model.selection.isEmpty { drag = .orbit; return }
+        if e.modifierFlags.contains(.control) { roam(e, .orbit); return };
+        if e.modifierFlags.contains(.option) && model.selection.isEmpty { roam(e, .orbit); return }
         if let o = model.primary, o.kind == .path, model.selection.count == 1, let m = s.worlds()[o.id] {
             for (i, q) in o.points.enumerated() {
                 if let c = project(m.point(q)), hypot(c.x - p.x, c.y - p.y) < 8 {
@@ -322,6 +353,11 @@ final class ViewportView: NSView {
         }
         if s[t]?.kind == .plane { drag = .marquee } else { drag = .move; begin() }
     }
+    /// Starts to move the view around what is under the pointer. A flat view only slides.
+    private func roam(_ e: NSEvent, _ d: Drag) {
+        previous = convert(e.locationInWindow, from: nil); start = previous; _ = hold(start, fresh: true);
+        drag = model.viewKind.isOrtho ? .pan : d
+    }
     private func begin() { base = model.shown.worlds(); if let b = model.box(model.shown) { pivot = (b.0 + b.1) / 2 } }
     override func mouseDragged(with e: NSEvent) {
         let p = convert(e.locationInWindow, from: nil), dx = Float(p.x - previous.x), dy = Float(p.y - previous.y);
@@ -330,9 +366,9 @@ final class ViewportView: NSView {
         let s = model.shown, ids = model.tops(s).map { s.objects[$0].id }
         switch drag {
         case .none: break
-        case .orbit: model.orbit(dx, dy);
+        case .orbit: model.orbit(dx, dy, around: anchor?.0);
         case .turn: model.turn(dx, dy);
-        case .pan: model.pan(dx, dy, height: size.y)
+        case .pan: model.pan(dx, dy, height: size.y, at: anchor?.0)
         case .area:
             let a = area,
                 q = CGRect(
@@ -436,8 +472,8 @@ final class ViewportView: NSView {
         marquee = nil; readout = nil; drag = .none; overlay.needsDisplay = true
     }
     override func rightMouseDown(with e: NSEvent) {
-        window?.makeFirstResponder(self); start = convert(e.locationInWindow, from: nil); previous = start;
-        drag = e.modifierFlags.contains(.shift) ? .turn : .orbit; moved = false
+        window?.makeFirstResponder(self); moved = false;
+        roam(e, e.modifierFlags.contains(.shift) ? .pan : e.modifierFlags.contains(.option) ? .turn : .orbit)
     }
     override func rightMouseDragged(with e: NSEvent) { mouseDragged(with: e) }
     override func rightMouseUp(with e: NSEvent) {
@@ -470,26 +506,47 @@ final class ViewportView: NSView {
             n.addItem(.separator()); add("Copy") { m.copy() }; add("Lock or Unlock") { m.lock() };
             add("Hide") { m.hide() }; add("Delete") { m.delete() }
         } else {
-            add("Paste") { m.paste() }; add("Frame Everything") { m.frame() }; add("Show All") { m.showAll() };
+            add("Paste") { m.paste() }; add("Frame Everything") { m.frame(all: true) }; add("Show All") { m.showAll() };
             n.addItem(.separator()); add("Render") { m.render() }; add("Draw Render Area") { m.drawRegion() };
             add(m.guides ? "Hide Composition Grid" : "Show Composition Grid") { m.guides.toggle() }
         }
         return n
     }
     override func otherMouseDown(with e: NSEvent) {
-        previous = convert(e.locationInWindow, from: nil); drag = .pan; moved = true
+        roam(e, .pan); moved = true
     }
     override func otherMouseDragged(with e: NSEvent) { mouseDragged(with: e) }
     override func otherMouseUp(with e: NSEvent) { drag = .none }
     override func scrollWheel(with e: NSEvent) {
-        let k: Float = e.hasPreciseScrollingDeltas ? 1 : 8;
-        if e.modifierFlags.contains(.option) || !e.hasPreciseScrollingDeltas {
-            model.dolly(Float(e.scrollingDeltaY) * k)
-        } else {
-            model.pan(Float(e.scrollingDeltaX), Float(e.scrollingDeltaY), height: size.y)
+        let p = convert(e.locationInWindow, from: nil), x = Float(e.scrollingDeltaX), y = Float(e.scrollingDeltaY),
+            shift = e.modifierFlags.contains(.shift)
+        ;
+        // macOS turns the wheel sideways while Shift is down
+        if !e.hasPreciseScrollingDeltas { zoom(max(-5, min(5, y == 0 ? x : y)) * 0.1, p); return }
+        if e.modifierFlags.contains(.option) { zoom(y * 0.005, p); return }
+        if model.viewKind.isOrtho || shift != Prefs.d.bool(forKey: "fingersPan") {
+            model.pan(x, y, height: size.y, at: hold(p))
+        } else if e.momentumPhase.isEmpty {
+            model.orbit(x, y, around: hold(p))
         }
     }
-    override func magnify(with e: NSEvent) { model.dolly(Float(e.magnification) * 120) }
+    private func zoom(_ k: Float, _ p: CGPoint) { if k != 0 { model.zoom(k, toward: hold(p)) } }
+    override func magnify(with e: NSEvent) {
+        zoom(log(max(0.1, 1 + Float(e.magnification))), convert(e.locationInWindow, from: nil))
+    }
+    override func rotate(with e: NSEvent) {
+        guard !model.viewKind.isOrtho else { return }
+        model.orbit(e.rotation / 0.4, 0, around: hold(convert(e.locationInWindow, from: nil)))
+    }
+    /// Two taps with two fingers frame the object under the pointer. Two more go back.
+    override func smartMagnify(with e: NSEvent) {
+        let id = pick(convert(e.locationInWindow, from: nil)).map(outer);
+        if framed != nil {
+            framed = nil; model.back()
+        } else if let id {
+            framed = id; model.selection = [id]; model.frame()
+        }
+    }
     override func keyDown(with e: NSEvent) {
         let big: Float = e.modifierFlags.contains(.shift) ? 10 : 1, v = model.view(1);
         var fwd = V3(v.forward.x, 0, v.forward.z), rt = V3(v.right.x, 0, v.right.z);
@@ -503,6 +560,7 @@ final class ViewportView: NSView {
         case 124: model.move(axis(rt) * big, live: true);
         case 125: model.move(-axis(fwd) * big, live: true);
         case 126: model.move(axis(fwd) * big, live: true)
+        case 119: model.toGround();
         case 116: model.move(V3(0, big, 0), live: true);
         case 121: model.move(V3(0, -big, 0), live: true);
         case 53: escape();
@@ -524,7 +582,7 @@ final class ViewportView: NSView {
             case "w": model.tool = .move;
             case "e": model.tool = .rotate;
             case "r": model.tool = .scale;
-            case "f": model.frame();
+            case "f": model.frame(all: big > 1);
             case "g": model.guides.toggle();
             case "c": model.drawRegion();
             case "?": model.showKeys.toggle();

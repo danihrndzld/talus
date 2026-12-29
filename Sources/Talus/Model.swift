@@ -18,7 +18,7 @@ enum Tool: String, CaseIterable, Identifiable {
     }
 }
 enum ViewKind: String, CaseIterable, Identifiable {
-    case camera = "Camera", director = "Director", top = "Top", bottom = "Bottom", front = "Front", back = "Back",
+    case camera = "Camera", director = "Perspective", top = "Top", bottom = "Bottom", front = "Front", back = "Back",
         left = "Left", right = "Right";
     var id: String { rawValue }; var isOrtho: Bool { self != .camera && self != .director }
     var symbol: String { self == .camera ? "video" : self == .director ? "cube.transparent" : "square.dashed" }
@@ -47,6 +47,12 @@ final class Model: ReferenceFileDocument {
     }; @Published var mode = RenderMode.beauty { didSet { touched() } }
     @Published var director = CameraValues() { didSet { touched() } }; @Published var orthoCentre = V3(0, 10, 0);
     @Published var orthoScale: Float = 90
+    /// Whether moving the view in the camera view moves the camera too.
+    @Published var cameraFollows = false
+    /// True while the view moves and until just after.
+    @Published var moving = false
+    var trail = Trail<Place>(), glide: Timer?, rest: Timer?
+    @Published var hints = Prefs.kept("hints", true) { didSet { Prefs.d.set(hints, forKey: "hints") } }
     @Published var autoKey = false; @Published var playing = false;
     @Published var showTimeline = Prefs.kept("timeline", true) {
         didSet { Prefs.d.set(showTimeline, forKey: "timeline") }
@@ -112,17 +118,6 @@ final class Model: ReferenceFileDocument {
     func replace(_ s: Scene, _ name: String) {
         register(scene, selection, name); lastEdit = ("", .distantPast); selection = []; scene = s
     }
-    func recall(_ i: Int) {
-        if let v = scene.savedCameras[i] {
-            if viewKind != .camera { viewKind = .camera }; edit("Recall View") { $0.camera.v = v }
-        } else {
-            note = Note("View \(i + 1) is empty. Press ⌥⇧\(i + 1) to save one.")
-        }
-    }
-    func store(_ i: Int) {
-        edit("Save View") { $0.savedCameras[i] = $0.camera.v }; note = Note("Saved as view \(i + 1)")
-    }
-
     // MARK: editing
     /// Changes the scene at the current time. Repeated edits with the same name and `live` become one undo step.
     func edit(_ name: String, live: Bool = false, _ body: (inout Scene) -> Void) {
@@ -162,7 +157,7 @@ final class Model: ReferenceFileDocument {
             if b.material.v != o.material.v { put(.material, o.id) };
             if b.light?.v != o.light?.v { put(.light, o.id) }; if b.terrain?.h != o.terrain?.h { put(.terrain, o.id) }
         }
-        if s.camera.v != before.camera.v && viewKind != .director && s.camera.v != scene.camera.v { put(.camera, nil) };
+        if s.camera.v != before.camera.v && s.camera.v != scene.camera.v { put(.camera, nil) };
         if s.sky.v != before.sky.v { put(.sky, nil) }
     }
     func bind<T>(_ k: WritableKeyPath<Scene, T>, _ name: String) -> Binding<T> {
@@ -485,62 +480,12 @@ final class Model: ReferenceFileDocument {
                 projection: .orthographic)
         }
     }
-    func camera(_ name: String = "Move Camera", _ f: (inout Camera) -> Void) {
-        if viewKind == .director {
-            var c = Camera(); c.v = director; f(&c); director = c.v
-        } else {
-            edit(name, live: true) { f(&$0.camera) }
-        }
-    }
-    func orbit(_ dx: Float, _ dy: Float) {
-        guard !viewKind.isOrtho else { return }; let c = box(shown).map { ($0.0 + $0.1) / 2 } ?? focus + V3(0, 8, 0)
-        camera("Orbit Camera") { k in
-            let d = k.v.pos - c, r = max(1, length(d));
-            var a = atan2(d.x, d.z) + dx * 0.008, e = asin(max(-1, min(1, d.y / r))) + dy * 0.008;
-            e = max(-1.5, min(1.5, e)); if a > .pi { a -= 2 * .pi };
-            k.v.pos = c + V3(sin(a) * cos(e), sin(e), cos(a) * cos(e)) * r; k.look(at: c)
-        }
-    }
-    func turn(_ dx: Float, _ dy: Float) {
-        camera("Turn Camera") {
-            $0.v.yaw += dx * 0.15; $0.v.pitch = max(-89, min(89, $0.v.pitch - dy * 0.15))
-        }
-    }
-    func pan(_ dx: Float, _ dy: Float, height: Float) {
-        let v = view(1);
-        if viewKind.isOrtho {
-            orthoCentre -= (v.right * dx - v.up * dy) * (2 * orthoScale / height)
-        } else {
-            let k = 2 * v.scale * max(30, length(focus - v.pos)) / height;
-            camera { $0.v.pos -= (v.right * dx - v.up * dy) * k }
-        }
-    }
-    func dolly(_ d: Float) {
-        if viewKind.isOrtho {
-            orthoScale = max(1, min(5000, orthoScale * exp(-d * 0.01)))
-        } else {
-            let f = view(1).forward; camera { $0.v.pos += f * d * 0.6 }
-        }
-    }
-    func frame() {
-        let s = shown;
-        guard
-            let b = box(
-                s,
-                selection.isEmpty
-                    ? Set(
-                        s.objects.filter {
-                            $0.kind != .plane && $0.kind != .slab && $0.kind != .light && $0.kind != .path
-                        }.map(\.id)) : selection)
-        else { return }; let c = (b.0 + b.1) / 2, r = max(2, length(b.1 - b.0) / 2)
-        if viewKind.isOrtho {
-            orthoCentre = c; orthoScale = r * 1.3
-        } else {
-            let v = view(1); var f = v.forward; f.y = min(f.y, -0.15); f = normalize(f);
-            camera("Frame") {
-                $0.v.pos = c - f * r / sin(atan(v.scale)) * 1.15; $0.look(at: c)
-            }
-        }
+    /// Leaves a flat view for perspective, looking the same way at the same place.
+    func leaveFlat() {
+        let v = view(1); var c = Camera(); c.v = director; c.v.bank = 0;
+        c.v.pos = orthoCentre - v.forward * orthoScale / tan(c.v.fov * deg / 2); c.look(at: orthoCentre);
+        if abs(v.forward.y) > 0.99 { c.v.yaw = 0; c.v.pitch = v.forward.y < 0 ? -89 : 89 };
+        trail.leave(place); director = c.v; viewKind = .director
     }
 
     // MARK: playing
@@ -570,7 +515,7 @@ final class Model: ReferenceFileDocument {
 
 /// Runs the renderer on its own queue and always shows the newest request.
 final class LiveRenderer {
-    private let q: DispatchQueue, lock = NSLock(); private var gen = 0
+    private let q: DispatchQueue, lock = NSLock(); private var gen = 0, block = FirstBlock()
     init(_ name: String, _ qos: DispatchQoS = .userInitiated) {
         q = DispatchQueue(label: "app.talus." + name, qos: qos)
     }
@@ -587,11 +532,11 @@ final class LiveRenderer {
             do {
                 let j = try Renderer.shared.get().job(
                     s, view: view, width: width, height: height, mode: mode, time: time, selection: selection,
-                    progressive: true);
+                    block: block.side);
                 var first = true
                 // the first pass always finishes, so a long drag keeps showing new pictures
                 while j.sample < samples, first || current(g) {
-                    try j.step(cancelled: { !first && !self.current(g) });
+                    try j.step(cancelled: { !first && !self.current(g) }); if first { block.took(j.seconds) };
                     if first || current(g), let i = j.image {
                         let n = j.sample; DispatchQueue.main.async { show(.success(i), n) }
                     }; first = false

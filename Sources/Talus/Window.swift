@@ -14,7 +14,17 @@ struct MainView: View {
                 Viewport(model: model, run: model.run).frame(
                     minWidth: 380, maxWidth: .infinity, minHeight: 260, maxHeight: .infinity
                 ).layoutPriority(1).overlay(alignment: .bottomLeading) { ResultCard(model: model, run: model.run) }
-                    .overlay(alignment: .topTrailing) { StatusStack(model: model) }.overlay {
+                    .overlay(alignment: .topTrailing) {
+                        VStack(alignment: .trailing, spacing: 0) {
+                            AxisBall(model: model).padding(.top, 24).padding(.trailing, 24); StatusStack(model: model)
+                        }
+                    }.overlay(alignment: .topLeading) { ViewLabel(model: model).padding(24) }
+                    .overlay(alignment: .bottomTrailing) { ViewButtons(model: model).padding(24) }
+                    .overlay(alignment: .bottom) {
+                        if model.hints && !model.showKeys {
+                            Hints(run: model.run, flat: model.viewKind.isOrtho).padding(.bottom, 2)
+                        }
+                    }.overlay {
                         if model.showKeys { KeyGuide { model.showKeys = false } }
                     }
                 if panels {
@@ -51,7 +61,14 @@ struct MainView: View {
                     ForEach(Tool.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
                 }.pickerStyle(.segmented).help("Move, rotate or scale with the axis handles")
                 Menu {
-                    Picker("View", selection: $model.viewKind) {
+                    Picker(
+                        "View",
+                        selection: Binding {
+                            model.viewKind
+                        } set: {
+                            model.see($0)
+                        }
+                    ) {
                         ForEach(ViewKind.allCases) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.inline)
                 } label: {
@@ -325,16 +342,9 @@ struct LeftPanel: View {
                         contentMode: .fit
                     ).help("Camera preview")
                 }
-                HStack(spacing: 4) {
-                    pad("Orbit", "rotate.3d") { model.orbit($0, $1) };
-                    pad("Pan", "hand.draw") { model.pan($0, $1, height: 500) };
-                    pad("Turn", "arrow.triangle.turn.up.right.diamond") { model.turn($0, $1) };
-                    pad("Closer", "plus.magnifyingglass") { model.dolly(-$1) }
-                }
                 HStack(spacing: 8) {
-                    Text("Views").foregroundStyle(.secondary); ForEach(0..<4) { ViewSlot(model: model, i: $0) };
-                    Spacer();
-                    ToolButton("Frame the selection", Image(systemName: "viewfinder"), height: 24) { model.frame() }
+                    Text("Views").foregroundStyle(.secondary); Spacer();
+                    ForEach(0..<4) { ViewSlot(model: model, i: $0) }
                 }
                 TextField("Filter objects", text: $search).textFieldStyle(.roundedBorder)
             }.padding(.horizontal, 12)
@@ -358,9 +368,6 @@ struct LeftPanel: View {
             guard seen.insert(o.id).inserted else { return }; out.append((o, d));
             for c in kids[o.id] ?? [] { walk(c, d + 1) }
         }; for o in all where o.parent == nil || !ids.contains(o.parent!) { walk(o, 0) }; return out
-    }
-    func pad(_ t: String, _ i: String, _ f: @escaping (Float, Float) -> Void) -> some View {
-        DragPad(symbol: i, act: f).help("Drag to \(t.lowercased())").accessibilityLabel(t)
     }
 }
 /// An object in the list. The eye shows under the pointer, and always on a hidden object.
@@ -421,20 +428,6 @@ struct ViewSlot: View {
                     ).padding(6)
                 }
             }
-    }
-}
-struct DragPad: View {
-    let symbol: String, act: (Float, Float) -> Void; @State private var last = CGSize.zero;
-    @State private var hover = false
-    var body: some View {
-        Image(systemName: symbol).font(.system(size: 15)).frame(maxWidth: .infinity).frame(height: Size.button)
-            .background(
-                .primary.opacity(hover ? 0.1 : 0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-            ).onHover { hover = $0 }.contentShape(Rectangle()).gesture(
-                DragGesture(minimumDistance: 0).onChanged { d in
-                    act(Float(d.translation.width - last.width), Float(d.translation.height - last.height));
-                    last = d.translation
-                }.onEnded { _ in last = .zero })
     }
 }
 

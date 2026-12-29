@@ -207,7 +207,7 @@ final class RenderTests: XCTestCase {
         XCTAssertEqual(job.sample, 0)
     }
     func testAPreviewStartsCoarseAndThenCountsSamples() throws {
-        let job = try Renderer.shared.get().job(Scene.starter(), width: 32, height: 32, progressive: true)
+        let job = try Renderer.shared.get().job(Scene.starter(), width: 32, height: 32, block: 16)
         let counts = try (0..<4).map { _ in
             try job.step()
             return job.sample

@@ -225,6 +225,14 @@ struct HistoryCell: View {
     }
 }
 
+struct FingerOptions: View {
+    @AppStorage("fingersPan") private var pan = false
+    var body: some View {
+        Picker("Two fingers on the trackpad:", selection: $pan) {
+            Text("Orbit, and pan with ⇧").tag(false); Text("Pan, and orbit with ⇧").tag(true)
+        }
+    }
+}
 struct SavingOptions: View {
     @AppStorage("autosave") private var autosave = true; @AppStorage("picturesFolder") private var folder = ""
     var body: some View {
@@ -273,10 +281,14 @@ struct RenderOptionsSheet: View {
 
 struct KeyGuide: View {
     static let keys = [
-        ("W  E  R", "Move, rotate, scale"), ("F", "Frame the selection"), ("G", "Composition grid"),
+        ("W  E  R", "Move, rotate, scale"), ("F, ⇧F", "Frame the selection, or everything"), ("G", "Composition grid"),
         ("C", "Draw the area to render"), ("Arrows, Page Up, Page Down", "Nudge, with Shift ×10"),
-        ("Tab", "Next object"), ("Space", "Play or pause"), ("⌥1 to ⌥4", "Go to a saved view"),
-        ("⌥⇧1 to ⌥⇧4", "Save the view"), ("Right-drag, two fingers, pinch", "Orbit, pan, move closer"),
+        ("End", "Drop to the ground"), ("Tab", "Next object"), ("Space", "Play or pause"),
+        ("⌥1 to ⌥4", "Go to a saved view"),
+        ("⌥⇧1 to ⌥⇧4", "Save the view"), ("Right-drag, two fingers", "Orbit around what is under the pointer"),
+        ("⇧ with either, middle-drag", "Pan"), ("⌥ right-drag", "Look around"), ("Wheel, pinch", "Move closer"),
+        ("Double-tap with two fingers", "Frame the object, then go back"), ("⌘[, ⌘]", "Previous, next view"),
+        ("⌘1, ⌥⌘0", "See through the camera, put it here"),
         ("⌘R, ⌘.", "Render, stop"), ("⌘Y", "Render history"), ("⌘\\", "Hide the side panels"),
         ("Esc", "Close or deselect"),
     ]
