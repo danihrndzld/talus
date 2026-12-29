@@ -274,10 +274,10 @@ struct MovieSheet: View {
     @State private var from = 0.0; @State private var to = 0.0
     var body: some View {
         SheetFrame(
-            title: "Render Animation", width: 480, confirm: "Render…", ready: to > from,
+            title: "Render Animation", confirm: "Render…", ready: to > from,
             cancel: { model.sheet = nil }, done: go
         ) {
-            Form {
+            Fields(.sheet) {
                 Picker("Format", selection: $format) {
                     Text("H.264 Movie").tag(0); Text("ProRes Movie").tag(1); Text("PNG Image Sequence").tag(2)
                 };
@@ -293,15 +293,16 @@ struct MovieSheet: View {
                     ForEach([1, 4, 16, 36, 64], id: \.self) { Text($0 == 1 ? "Off" : "\($0) rays per pixel").tag($0) }
                 }
                 LabeledContent("Range") {
-                    HStack(spacing: 6) {
-                        TextField("From", value: $from, format: .number).frame(width: 60);
-                        Text("to"); TextField("To", value: $to, format: .number).frame(width: 60); Text("seconds")
-                    }.labelsHidden().textFieldStyle(.roundedBorder)
+                    HStack(spacing: Space.s) {
+                        TextField("From", value: $from, format: .number).frame(width: Size.number);
+                        Text("to"); TextField("To", value: $to, format: .number).frame(width: Size.number);
+                        Text("seconds")
+                    }.labelsHidden()
                 }
                 LabeledContent("Frames per second", value: "\(model.scene.timeline.fps)")
                 Text("You can keep working while it renders. If you stop it, the finished frames are kept.")
-                    .font(.callout).foregroundStyle(.secondary)
-            }.formStyle(.grouped).scrollDisabled(true)
+                    .font(.small).foregroundStyle(.secondary)
+            }.scrollDisabled(true)
         }.onAppear { to = model.scene.timeline.duration }
     }
     static func even(_ x: Int, _ s: Double) -> Int { max(2, Int(Double(x) * s) / 2 * 2) }

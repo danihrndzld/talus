@@ -12,7 +12,7 @@ struct TalusApp: App {
         Settings {
             Form {
                 Section("Trackpad") { FingerOptions() }; Section("Finished Pictures") { SavingOptions() }
-            }.formStyle(.grouped).frame(width: 480).fixedSize(horizontal: false, vertical: true)
+            }.formStyle(.grouped).frame(width: Size.sheet).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -94,7 +94,7 @@ struct Commands2: Commands {
         CommandGroup(after: .importExport) {
             b("Import…", "i", [.command, .shift]) { Files.importDialog($0) };
             b("Import Terrain From Picture or Map…") { Files.importTerrain($0) };
-            b("Import Presets…") { Files.importPresets($0) }; Divider();
+            b("Import Presets…") { Files.importPresets($0) }; Menu("Export Presets") { ExportItems() }; Divider();
             b("Export Objects as Mesh…") { Files.exportSelection($0, adaptive: 0) };
             b("Export Simplified Mesh…") { Files.exportSelection($0, adaptive: 0.004) };
             b("Export Web Image Map…") { Files.imageMap($0) }; Button("Render Files in a Batch…") { Batch.run(model) }
@@ -146,7 +146,8 @@ struct Commands2: Commands {
             b("Edit Sky", "k") { $0.showSky() }; b("Motion Editor") { $0.open(.motion) };
             b("Picture Library") { $0.open(.pictures) }; Divider();
             b("Add Key", "k", [.command, .option]) { $0.addKey() };
-            b(model?.playing == true ? "Pause" : "Play") { $0.play() }; Divider(); b("Render", "r") { $0.render() };
+            b(model?.playing == true ? "Pause" : "Play") { $0.play() }; b("Go to Start") { $0.setTime(0) };
+            b("Go to End") { $0.setTime($0.scene.timeline.duration) }; Divider(); b("Render", "r") { $0.render() };
             b("Render Options…", "r", [.command, .shift]) { $0.sheet = .options };
             b("Stop Rendering", ".") { $0.stopWork() }; b("Draw Render Area") { $0.drawRegion() };
             b("Clear Render Area") { $0.region = nil };
@@ -173,10 +174,10 @@ struct Commands2: Commands {
                 }
             }; Divider(); menu("Display") { DisplayItems(model: $0) }
             b("Put Camera at This View", "0", [.command, .option]) { $0.placeCamera() };
-            b("Previous View", "[") { $0.back() }; b("Next View", "]") { $0.forward() };
+            b("Previous View", "[") { $0.back() }.disabled(!leads { $0.trail.leadsBack(from: $0.place) });
+            b("Next View", "]") { $0.forward() }.disabled(!leads { $0.trail.leadsForward(from: $0.place) });
             b("Frame Selection", sel: true) { $0.frame() }; b("Frame Everything") { $0.frame(all: true) }; Divider();
             Group {
-                b(model?.solo == true ? "Show Every Object" : "Show Only Selection") { $0.solo.toggle() };
                 shown("Timeline", model?.showTimeline) { $0.showTimeline.toggle() };
                 shown("Composition Grid", model?.guides) { $0.guides.toggle() };
                 shown("Hints", model?.hints) { $0.hints.toggle() }; Divider()
@@ -188,6 +189,7 @@ struct Commands2: Commands {
             }.keyboardShortcut("?"); Button("Keyboard Shortcuts") { openWindow(id: "keys") }
         }
     }
+    private func leads(_ there: (Model) -> Bool) -> Bool { model.map(there) ?? false }
     private func shown(_ t: String, _ on: Bool?, _ f: @escaping (Model) -> Void) -> some View {
         b("\(on == true ? "Hide" : "Show") \(t)") { f($0) }
     }

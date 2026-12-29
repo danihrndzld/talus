@@ -48,6 +48,12 @@ final class Model: ReferenceFileDocument {
     @Published var moving = false
     var trail = Trail<Place>(), glide: Timer?, rest: Timer?
     @Published var hints = Prefs.kept("hints", true) { didSet { Prefs.d.set(hints, forKey: "hints") } }
+    /// How many times the view moved. The hints leave once, after the third, and the View menu brings them back.
+    var moves = 0 {
+        didSet {
+            if moves == 3, !Prefs.d.bool(forKey: "hintsLeft") { hints = false; Prefs.d.set(true, forKey: "hintsLeft") }
+        }
+    }
     @Published var autoKey = false; @Published var playing = false;
     @Published var showTimeline = Prefs.kept("timeline", true) {
         didSet { Prefs.d.set(showTimeline, forKey: "timeline") }

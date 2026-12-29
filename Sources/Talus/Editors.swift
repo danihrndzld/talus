@@ -7,11 +7,11 @@ enum Editor: String, CaseIterable {
         pictures = "Picture Library"
     var size: NSSize {
         switch self {
-        case .terrain: NSSize(width: 1160, height: 720)
+        case .terrain: NSSize(width: 1200, height: 720)
         case .material: NSSize(width: 960, height: 680)
-        case .motion: NSSize(width: 1000, height: 660)
+        case .motion: NSSize(width: 1000, height: 664)
         case .mesh: NSSize(width: 760, height: 480)
-        case .pictures: NSSize(width: 600, height: 420)
+        case .pictures: NSSize(width: 600, height: 424)
         }
     }
 }

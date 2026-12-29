@@ -30,7 +30,7 @@ extension Model {
     }
     /// Marks the view as moving, until just after the last step.
     private func busy() {
-        if !moving { trail.leave(place); moving = true }
+        if !moving { trail.leave(place); moving = true; moves += 1 }
         rest?.invalidate();
         rest = Timer.scheduledTimer(withTimeInterval: Self.settle, repeats: false) { [weak self] _ in
             self?.moving = false
@@ -154,38 +154,38 @@ extension Model {
 struct ViewLabel: View {
     @ObservedObject var model: Model
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             Menu {
                 ViewItems(model: model)
             } label: {
                 Label {
-                    Text(model.viewKind.rawValue)
-                        + Text(
-                            model.viewKind.isOrtho
-                                ? "" : "  \(Int((12 / tan(max(1, model.eye.fov) * deg / 2)).rounded())) mm"
-                        ).foregroundStyle(.secondary)
+                    Text(
+                        model.viewKind.rawValue
+                            + (model.viewKind.isOrtho
+                                ? "" : "  \(Int((12 / tan(max(1, model.eye.fov) * deg / 2)).rounded())) mm"))
                 } icon: {
                     Image(systemName: model.viewKind.symbol)
                 }.labelStyle(.titleAndIcon)
-            }.menuStyle(.button).buttonStyle(.borderless).fixedSize().padding(.horizontal, 6)
+            }.menuStyle(.button).buttonStyle(.borderless).fixedSize().padding(.horizontal, Space.s)
                 .help("Choose the view and how it is drawn")
             if model.viewKind == .camera {
                 IconButton(
                     model.cameraFollows
                         ? "Moving the view moves the camera. Click to lock the camera."
                         : "The camera is locked. Click to move it with the view.",
-                    model.cameraFollows ? "lock.open.fill" : "lock.fill"
-                ) { model.cameraFollows.toggle() }.foregroundStyle(model.cameraFollows ? Color.orange : .secondary)
+                    model.cameraFollows ? "lock.open.fill" : "lock", on: model.cameraFollows
+                ) { model.cameraFollows.toggle() }
             }
-        }.monospacedDigit().padding(.horizontal, 6).frame(height: 32).glass(Capsule())
+        }.monospacedDigit().padding(.horizontal, Space.xs).frame(height: Size.button).glass(Capsule())
     }
 }
 /// Back, frame and camera, under the right hand corner of the picture.
 struct ViewButtons: View {
     @ObservedObject var model: Model
     var body: some View {
-        HStack(spacing: 2) {
-            IconButton("Previous view (⌘[)", "chevron.backward") { model.back() };
+        HStack(spacing: Space.xs) {
+            IconButton("Previous view (⌘[)", "chevron.backward") { model.back() }
+                .disabled(!model.trail.leadsBack(from: model.place))
             IconButton("Frame the selection (F)", "viewfinder") { model.frame() };
             if model.viewKind != .camera {
                 IconButton("See through the camera (⌘1)", "video") { model.see(.camera) }
@@ -193,16 +193,17 @@ struct ViewButtons: View {
             if model.viewKind == .director {
                 IconButton("Put the camera here (⌥⌘0)", "video.badge.checkmark") { model.placeCamera() }
             }
-        }.padding(.horizontal, 6).frame(height: 32).glass(Capsule())
+        }.padding(.horizontal, Space.xs).frame(height: Size.button).glass(Capsule())
     }
 }
 /// The directions of the scene. Drag it to orbit, or click an end to look along that axis.
 struct AxisBall: View {
     @ObservedObject var model: Model; @State private var last: CGSize?
-    static let side: CGFloat = 72, reach: CGFloat = 25
+    static let side: CGFloat = 72, reach: CGFloat = 24
     static let ends: [(name: String, axis: V3, kind: ViewKind, color: Color)] = [
-        ("X", V3(1, 0, 0), .right, .red), ("Y", V3(0, 1, 0), .top, .green), ("Z", V3(0, 0, 1), .back, .blue),
-        ("", V3(-1, 0, 0), .left, .red), ("", V3(0, -1, 0), .bottom, .green), ("", V3(0, 0, -1), .front, .blue),
+        ("X", V3(1, 0, 0), .right, Color.axes[0]), ("Y", V3(0, 1, 0), .top, Color.axes[1]),
+        ("Z", V3(0, 0, 1), .back, Color.axes[2]), ("", V3(-1, 0, 0), .left, Color.axes[0]),
+        ("", V3(0, -1, 0), .bottom, Color.axes[1]), ("", V3(0, 0, -1), .front, Color.axes[2]),
     ]
     /// Each end, from the farthest to the nearest.
     static func placed(_ v: Viewpoint) -> [(end: Int, at: CGPoint, depth: Float)] {
@@ -212,7 +213,7 @@ struct AxisBall: View {
         }.sorted { $0.depth > $1.depth }
     }
     static func hit(_ p: CGPoint, _ v: Viewpoint) -> ViewKind? {
-        placed(v).last { hypot($0.at.x - p.x, $0.at.y - p.y) < 10 }.map { ends[$0.end].kind }
+        placed(v).last { hypot($0.at.x - p.x, $0.at.y - p.y) < 12 }.map { ends[$0.end].kind }
     }
     var body: some View {
         let v = model.view(1);
@@ -220,14 +221,14 @@ struct AxisBall: View {
             let o = CGPoint(x: Self.side / 2, y: Self.side / 2);
             for q in Self.placed(v) {
                 let e = Self.ends[q.end], fade = q.depth > 0.1 ? 0.5 : 1, named = !e.name.isEmpty,
-                    r: CGFloat = named ? 8 : 5, ring = CGRect(x: q.at.x - r, y: q.at.y - r, width: 2 * r, height: 2 * r)
+                    r: CGFloat = named ? 8 : 4, ring = CGRect(x: q.at.x - r, y: q.at.y - r, width: 2 * r, height: 2 * r)
                 if named {
                     var p = Path(); p.move(to: o); p.addLine(to: q.at);
                     c.stroke(p, with: .color(e.color.opacity(fade)), lineWidth: 2)
                 }
                 c.fill(Path(ellipseIn: ring), with: .color(e.color.opacity(named ? fade : 0.35 * fade)));
                 if named {
-                    c.draw(Text(e.name).font(.system(size: 9, weight: .bold)).foregroundStyle(.white), at: q.at)
+                    c.draw(Text(e.name).font(.small.bold()).foregroundStyle(.white), at: q.at)
                 }
             }
         }.frame(width: Self.side, height: Self.side).glass(Circle()).contentShape(Circle())
@@ -254,7 +255,8 @@ struct Hints: View {
                 : fingersPan
                     ? "Right-drag: orbit   ·   Two fingers: pan   ·   Wheel or pinch: closer   ·   F: frame"
                     : "Right-drag or two fingers: orbit   ·   ⇧: pan   ·   Wheel or pinch: closer   ·   F: frame"
-        ).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, 12).frame(height: 24)
+        ).font(.small).foregroundStyle(.secondary).lineLimit(1).padding(.horizontal, Space.m)
+            .frame(height: Size.control)
             .glass(Capsule()).allowsHitTesting(false)
             .opacity(run.result == nil || run.running ? 1 : 0)
     }

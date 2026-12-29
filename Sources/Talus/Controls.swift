@@ -11,7 +11,7 @@ struct Num: View {
     }
     var body: some View {
         Row(label) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.s) {
                 if let r = range { slider(r).labelsHidden().accessibilityLabel(label) }
                 TextField(label, value: $v, format: .number.precision(.fractionLength(0...digits))).labelsHidden()
                     .multilineTextAlignment(.trailing).textFieldStyle(.roundedBorder).monospacedDigit()
@@ -56,8 +56,8 @@ struct Vec: View {
     private static let axes = ["X", "Y", "Z"]
     var body: some View {
         // three numbers need the room more than their name
-        Row(label, least: 64) {
-            HStack(spacing: 2) {
+        Row(label, least: Size.shortLabel) {
+            HStack(spacing: Space.xs) {
                 ForEach(0..<3, id: \.self) { i in
                     Scrub(
                         label: Self.axes[i],
@@ -75,8 +75,10 @@ struct Vec: View {
                         },
                         format: .number.precision(.fractionLength(0...(abs(v[i]) < 10 ? 2 : abs(v[i]) < 100 ? 1 : 0)))
                     ).labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
-                        .monospacedDigit().frame(maxWidth: 64).help("\(v[i])").accessibilityLabel(
-                            "\(label) \(Self.axes[i])")
+                        .monospacedDigit()
+                        // the same width whatever the number, so the columns of all rows line up
+                        .frame(minWidth: Space.xl, idealWidth: Size.axis, maxWidth: Size.axis)
+                        .help("\(v[i])").accessibilityLabel("\(label) \(Self.axes[i])")
                 }
             }
         }
@@ -109,23 +111,28 @@ struct Choice: View {
         }
     }
 }
-/// A part of a panel that opens and closes, and stays as people leave it.
-struct Section2<C: View>: View {
+/// A part of a panel that opens and closes, and stays as people leave it. Several of them can share a card.
+struct Fold<C: View>: View {
     let title: String; @AppStorage private var open: Bool; @ViewBuilder var content: C
     init(_ t: String, open: Bool = true, @ViewBuilder _ c: () -> C) {
         title = t; _open = AppStorage(wrappedValue: open, "section." + t); content = c()
     }
     var body: some View {
-        Section {
-            DisclosureGroup(isExpanded: $open) {
-                content
-            } label: {
-                Text(title).font(.headline).padding(.bottom, open ? 6 : 0)
-                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                    .onTapGesture { withAnimation { open.toggle() } }
-            }
-        }
+        DisclosureGroup(isExpanded: $open) {
+            // an empty row, because without it the title touches the first setting
+            Color.clear.frame(height: 0).accessibilityHidden(true)
+            Group { content }.padding(.trailing, Space.hairline)
+        } label: {
+            Text(title).font(.heading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                .onTapGesture { withAnimation { open.toggle() } }
+        }.padding(.trailing, -Space.hairline)
     }
+}
+/// A fold with a card of its own.
+struct Section2<C: View>: View {
+    let title: String, open: Bool; @ViewBuilder var content: C
+    init(_ t: String, open: Bool = true, @ViewBuilder _ c: () -> C) { title = t; self.open = open; content = c() }
+    var body: some View { Section { Fold(title, open: open) { content } } }
 }
 /// Points 0...1 edited by dragging; used for time curves and the terrain height filter.
 struct CurveEditor: View {
@@ -133,7 +140,6 @@ struct CurveEditor: View {
     var body: some View {
         GeometryReader { g in
             ZStack {
-                RoundedRectangle(cornerRadius: 6).fill(.quaternary);
                 Path { p in
                     for i in 1..<4 {
                         let k = CGFloat(i) / 4; p.move(to: CGPoint(x: k * g.size.width, y: 0));
@@ -150,9 +156,10 @@ struct CurveEditor: View {
                     }
                 }.stroke(Color.accentColor, lineWidth: 2)
                 ForEach(c.indices, id: \.self) { i in
-                    Circle().fill(.white).stroke(Color.accentColor, lineWidth: 1.5).frame(width: 9, height: 9).position(
-                        x: CGFloat(i) / CGFloat(max(1, c.count - 1)) * g.size.width,
-                        y: CGFloat(1 - c[i]) * g.size.height)
+                    Circle().fill(.white).stroke(Color.accentColor, lineWidth: 2)
+                        .frame(width: Size.mark, height: Size.mark).position(
+                            x: CGFloat(i) / CGFloat(max(1, c.count - 1)) * g.size.width,
+                            y: CGFloat(1 - c[i]) * g.size.height)
                 }
             }
             .contentShape(Rectangle()).gesture(
@@ -161,7 +168,10 @@ struct CurveEditor: View {
                         0, min(c.count - 1, Int((d.location.x / g.size.width * CGFloat(c.count - 1)).rounded())));
                     c[i] = Float(max(0, min(1, 1 - d.location.y / g.size.height)))
                 })
-        }.accessibilityLabel(label).accessibilityChildren {
+        }.padding(Space.s).background(
+            .quaternary, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
+        )
+        .accessibilityLabel(label).accessibilityChildren {
             ForEach(c.indices, id: \.self) { i in
                 Slider(value: $c[i], in: 0...1) { Text("\(label), point \(i + 1) of \(c.count)") }
             }
@@ -193,16 +203,17 @@ final class Thumbs: @unchecked Sendable {
 }
 struct Thumb: View {
     let key: String, size: CGFloat, scene: () -> Scene; @State private var image: CGImage?
-    init(_ key: String, _ size: CGFloat = 56, _ s: @escaping () -> Scene) {
+    init(_ key: String, _ size: CGFloat = Size.tile, _ s: @escaping () -> Scene) {
         self.key = key; self.size = size; scene = s; _image = State(initialValue: Thumbs.shared.get(key))
     }
     var body: some View {
         ZStack {
             Rectangle().fill(.quaternary);
             if let i = image { Image(decorative: i, scale: 1).resizable().transition(.opacity) }
-        }.frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous)).task(
-            id: key
-        ) { image = await Thumbs.shared.make(key, Int(size * 2), scene) }
+        }.frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+            .task(
+                id: key
+            ) { image = await Thumbs.shared.make(key, Int(size * 2), scene) }
     }
 }
 enum Stage {
@@ -254,7 +265,7 @@ struct LivePreview: View {
                 Color.black.opacity(0.4); if let i = image { Image(decorative: i, scale: scale).resizable() }
             }.onAppear { go(g.size) }.onChange(of: scene) { go(g.size) }.onChange(of: g.size) { _, n in go(n) }
                 .onDisappear { live.stop() }
-        }.clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }.clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
     }
     func go(_ s: CGSize) {
         guard s.width > 8, s.height > 8 else { return };
@@ -336,17 +347,19 @@ enum Libraries {
 }
 /// A question or a task over the window: its name, its settings, and the button that does it.
 struct SheetFrame<C: View>: View {
-    let title: String, width: CGFloat; var height: CGFloat? = nil; var confirm = "Done", ready = true
+    let title: String; var width = Size.sheet, height: CGFloat? = nil, confirm = "Done", ready = true
     let cancel: () -> Void, done: () -> Void
     @ViewBuilder var content: C
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.headline).padding([.top, .horizontal], 20).padding(.bottom, 4)
+            Text(title).font(.dialogTitle).padding([.top, .horizontal], Space.xl)
             content.frame(maxWidth: .infinity, maxHeight: height == nil ? nil : .infinity)
-            HStack {
+            if height != nil { Divider() }
+            HStack(spacing: Space.s) {
                 Spacer(); Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
                 Button(confirm, action: done).keyboardShortcut(.defaultAction).disabled(!ready)
-            }.padding(20)
+            }.padding(.horizontal, Space.xl).padding(.bottom, height == nil ? Space.xl : Space.l)
+                .padding(.top, height == nil ? Space.s : Space.l)
         }.frame(width: width, height: height).fixedSize(horizontal: false, vertical: height == nil)
     }
 }

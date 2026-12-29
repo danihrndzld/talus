@@ -5,7 +5,7 @@ import TalusCore
 /// They are template images, so they take the colour of the text around them, also inside menus.
 enum Glyph: String, CaseIterable {
     case sphere, torus, cylinder, cube, pyramid, cone, disc, square, stone, terrain, water, slab, mesh, group, path
-    case radialLight, spotLight, squareSpotLight, parallelLight, roundParallelLight
+    case radialLight, spotLight, squareSpotLight, parallelLight, roundParallelLight, magnet
 
     var image: Image { Image(nsImage: Self.pictures[self]!) }
     private static let pictures = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.picture()) })
@@ -22,7 +22,7 @@ enum Glyph: String, CaseIterable {
         switch self {
         case .sphere, .torus, .cylinder, .cone, .disc: drawRound(p)
         case .cube, .pyramid, .square, .stone, .slab, .mesh: drawFaceted(p)
-        case .terrain, .water, .group, .path: drawOther(p)
+        case .terrain, .water, .group, .path, .magnet: drawOther(p)
         default: drawLight(p)
         }
     }
@@ -81,6 +81,15 @@ enum Glyph: String, CaseIterable {
             p.face([(1.75, 16), (7.5, 5), (11.25, 11.5), (13.5, 8.5), (18.25, 16)], .light)
             p.shade([(7.5, 5), (11.25, 11.5), (8.75, 16), (12.5, 16), (9.5, 11)], .dark)
             p.shade([(13.5, 8.5), (18.25, 16), (13.75, 16)], .dark)
+        case .magnet:
+            // a horseshoe with darker ends
+            let shoe = p.oval(10, 11, 7.25, 7.25).union(p.bar(2.75, 3, 14.5, 8))
+                .subtracting(p.oval(10, 11, 2.75, 2.75).union(p.bar(7.25, 0, 5.5, 11)))
+            p.fill(shoe, .light)
+            p.fill(shoe, .dark, inside: CGRect(x: 0, y: 0, width: 20, height: 7))
+            p.stroke(shoe)
+            p.line([(2.75, 7), (7.25, 7)])
+            p.line([(12.75, 7), (17.25, 7)])
         case .water:
             for y in [CGFloat(5.5), 10, 14.5] { p.wave(y) }
         case .group:
@@ -136,6 +145,9 @@ private struct Pen {
 
     func oval(_ x: CGFloat, _ y: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> CGPath {
         CGPath(ellipseIn: CGRect(x: x - rx, y: y - ry, width: 2 * rx, height: 2 * ry), transform: nil)
+    }
+    func bar(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> CGPath {
+        CGPath(rect: CGRect(x: x, y: y, width: width, height: height), transform: nil)
     }
     func barrel(left: CGFloat, right: CGFloat) -> CGPath {
         let whole = CGMutablePath(), strip = CGRect(x: left, y: 0, width: right - left, height: 20)

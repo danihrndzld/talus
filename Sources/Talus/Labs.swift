@@ -22,7 +22,7 @@ enum SkyTools {
         Toggle("Sunlight", isOn: m.bind(\.sky.sunOn, "Sunlight"))
         Row("Position") {
             SunDial(az: m.bind(\.sky.v.azimuth, "Sun Direction"), alt: m.bind(\.sky.v.altitude, "Sun Direction"))
-                .frame(width: 84, height: 84)
+                .frame(width: Size.bigTile, height: Size.bigTile)
         }
         f(m, "Direction", \.sky.v.azimuth, -180...180); f(m, "Height", \.sky.v.altitude, -90...90)
         Toggle("Turn with camera", isOn: m.bind(\.sky.linkSun, "Link Sun"))
@@ -65,7 +65,7 @@ enum SkyTools {
     }
     static func gel(_ t: String, _ m: Model, _ k: WritableKeyPath<Scene, Texture?>) -> some View {
         Row(t) {
-            HStack {
+            HStack(spacing: Space.s) {
                 if let q = m.shown[keyPath: k] {
                     TextureButton(
                         model: m,
@@ -89,7 +89,8 @@ struct TextureButton: View {
         Button {
             editing = true
         } label: {
-            Thumb("t" + Thumbs.key(texture), 44) { [t = texture, p = model.scene.pictures] in Stage.texture(t, p) }
+            Thumb("t" + Thumbs.key(texture), Size.bar) { [t = texture, p = model.scene.pictures] in Stage.texture(t, p)
+            }
         }.buttonStyle(.plain).help("Edit \(texture.name)").accessibilityLabel("Edit texture \(texture.name)").sheet(
             isPresented: $editing
         ) { TextureLab(model: model, texture: $texture) }
@@ -103,8 +104,8 @@ struct MaterialEditor: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 LivePreview(scene: Stage.material(m, model.scene.pictures, kind: shape), samples: 24)
-                    .aspectRatio(1, contentMode: .fit).padding([.top, .horizontal], 20)
-                Fields {
+                    .aspectRatio(1, contentMode: .fit).padding([.top, .horizontal], Space.l)
+                Fields(.editor) {
                     Section {
                         Picker("Preview on", selection: $shape) {
                             ForEach([Kind.sphere, .cube, .cylinder, .plane]) { Text($0.rawValue.capitalized).tag($0) }
@@ -127,17 +128,17 @@ struct MaterialEditor: View {
                         Num("Fuzzy factor", $m.v.fuzzy, 0...4)
                     }
                     Section {
-                        HStack {
+                        HStack(spacing: Space.s) {
                             Button("Add to Library") { Libraries.materials.add(m.name, m) }
                             Button("Reset") { m = Material() }
                         }
                     }
                 }
-            }.frame(width: 300)
+            }.frame(width: Size.panel)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
+                VStack(alignment: .leading, spacing: Space.l) {
+                    HStack(spacing: Space.s) {
                         Button("Add Texture", systemImage: "plus") {
                             if let i = m.slots.firstIndex(where: { $0 == nil }) {
                                 m.slots[i] = TexSlot(Presets.textures[0].items[0])
@@ -147,24 +148,24 @@ struct MaterialEditor: View {
                             .help("Replaces textures A and B, and colors the material with them")
                     }
                     if !textured.isEmpty {
-                        HStack(alignment: .top, spacing: 12) { ForEach(textured, id: \.self) { slot($0) } }
+                        HStack(alignment: .top, spacing: Space.m) { ForEach(textured, id: \.self) { slot($0) } }
                     }
                     Text(
                         textured.isEmpty
                             ? "Add a texture to let it drive the channels below."
                             : "Each channel uses its value or color unless a texture is chosen. Choose A and B to mix them by altitude, or A, B and C to mix A and B by the alpha of C."
-                    ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                    ).font(.small).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Grid(alignment: .leading, horizontalSpacing: Space.m, verticalSpacing: Space.s) {
                         GridRow {
-                            Text("Color").font(.headline); Text("");
+                            Text("Color").font(.heading); Text("");
                             ForEach(textured, id: \.self) { Text(Self.names[$0]).foregroundStyle(.secondary) }
                         }
                         ForEach(Channel.allCases.filter(\.isColor)) { row($0) }
-                        Text("Value").font(.headline).padding(.top, 12)
+                        Text("Value").font(.heading).padding(.top, Space.m)
                         ForEach(Channel.allCases.filter { !$0.isColor && (m.volume || $0 != .density) }) { row($0) }
                     }
-                }.padding(20)
-            }
+                }.padding(Space.l)
+            }.controlSize(.small)
         }
     }
     private func randomize() {
@@ -211,18 +212,30 @@ struct MaterialEditor: View {
     func slot(_ i: Int) -> some View {
         GroupBox(Self.names[i]) {
             if let q = m.slots[i] {
-                VStack(spacing: 4) {
-                    TextureButton(
-                        model: model,
-                        texture: Binding {
-                            m.slots[i]?.texture ?? q.texture
-                        } set: {
-                            m.slots[i]?.texture = $0
-                        });
-                    Text(q.texture.name).font(.caption).lineLimit(1)
+                VStack(alignment: .leading, spacing: Space.s) {
+                    HStack(spacing: Space.s) {
+                        TextureButton(
+                            model: model,
+                            texture: Binding {
+                                m.slots[i]?.texture ?? q.texture
+                            } set: {
+                                m.slots[i]?.texture = $0
+                            })
+                        Text(q.texture.name).font(.small).lineLimit(2); Spacer(minLength: 0)
+                        Menu {
+                            Toggle("Symmetric tiling", isOn: s(i, \.symmetric, false))
+                            Toggle("Decal", isOn: s(i, \.decal, false))
+                            Toggle("Centered", isOn: s(i, \.centered, false))
+                            Toggle("Alpha scale", isOn: s(i, \.alphaScale, false)); Divider()
+                            Button("Remove Texture") { m.slots[i] = nil }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                        }.menuStyle(.button).menuIndicator(.hidden).buttonStyle(ToolStyle(height: Size.control))
+                            .fixedSize().help("Texture options").accessibilityLabel("Texture options")
+                    }
                     Picker("Mapping", selection: s(i, \.mapping, 0)) {
                         ForEach(mappingModes.indices, id: \.self) { Text(mappingModes[$0]).tag($0) }
-                    }.labelsHidden().accessibilityLabel("Mapping");
+                    }.labelsHidden().wide().accessibilityLabel("Mapping")
                     small(
                         "Scale",
                         Binding {
@@ -230,29 +243,26 @@ struct MaterialEditor: View {
                         } set: {
                             m.slots[i]?.xf.scale = $0
                         });
-                    small("Turn", s(i, \.xf.rot, V3())); small("Move", s(i, \.xf.pos, V3()))
-                    Menu("Options") {
-                        Toggle("Symmetric tiling", isOn: s(i, \.symmetric, false));
-                        Toggle("Decal", isOn: s(i, \.decal, false)); Toggle("Centered", isOn: s(i, \.centered, false));
-                        Toggle("Alpha scale", isOn: s(i, \.alphaScale, false)); Divider();
-                        Button("Remove Texture") { m.slots[i] = nil }
-                    }
+                    small("Rotation", s(i, \.xf.rot, V3())); small("Position", s(i, \.xf.pos, V3()))
                 }
             }
-        }.frame(maxWidth: .infinity)
+        }.frame(maxWidth: 240)
     }
     func small(_ t: String, _ b: Binding<V3>) -> some View {
-        HStack(spacing: 2) {
-            ForEach(0..<3, id: \.self) { a in
-                TextField(
-                    t,
-                    value: Binding {
-                        b.wrappedValue[a]
-                    } set: {
-                        b.wrappedValue[a] = $0
-                    }, format: .number.precision(.fractionLength(0...2))
-                ).textFieldStyle(.roundedBorder).help("\(t) \(["X", "Y", "Z"][a])").accessibilityLabel(
-                    "\(t) \(["X", "Y", "Z"][a])")
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(t).font(.small).foregroundStyle(.secondary).accessibilityHidden(true)
+            HStack(spacing: Space.xs) {
+                ForEach(0..<3, id: \.self) { a in
+                    TextField(
+                        t,
+                        value: Binding {
+                            b.wrappedValue[a]
+                        } set: {
+                            b.wrappedValue[a] = $0
+                        }, format: .number.precision(.fractionLength(0...2))
+                    ).textFieldStyle(.roundedBorder).help("\(t) \(["X", "Y", "Z"][a])").accessibilityLabel(
+                        "\(t) \(["X", "Y", "Z"][a])")
+                }
             }
         }
     }
@@ -267,106 +277,119 @@ struct MaterialEditor: View {
 struct TextureLab: View {
     @ObservedObject var model: Model; @Binding var texture: Texture; @State private var t: Texture;
     @ObservedObject private var mine = Libraries.textures; @Environment(\.dismiss) private var dismiss
+    @State private var part = 0
     init(model: Model, texture: Binding<Texture>) {
         self.model = model; _texture = texture; _t = State(initialValue: texture.wrappedValue)
     }
     var body: some View {
         SheetFrame(
-            title: "Texture Editor", width: 1040, height: 700, cancel: { dismiss() },
+            title: "Texture Editor", width: 760, height: 720, cancel: { dismiss() },
             done: {
                 texture = t; dismiss()
             }
         ) {
-            HStack(alignment: .top, spacing: 0) {
-                VStack(alignment: .leading) {
-                    LivePreview(scene: Stage.texture(t, model.scene.pictures), samples: 4).aspectRatio(
-                        1, contentMode: .fit);
-                    TextField("Name", text: $t.name).textFieldStyle(.roundedBorder);
-                    HStack {
+            HStack(spacing: 0) {
+                whole.frame(width: 272); Divider()
+                VStack(spacing: 0) {
+                    parts.padding([.top, .horizontal], Space.l); if t.components.indices.contains(part) { form(part) }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }.padding(.horizontal, Space.s)
+        }.onChange(of: t.components.count) { old, new in part = new > old ? new - 1 : min(part, new - 1) }
+    }
+    /// The texture as a whole, and the ones to start from.
+    private var whole: some View {
+        VStack(spacing: 0) {
+            LivePreview(scene: Stage.texture(t, model.scene.pictures), samples: 4).aspectRatio(1, contentMode: .fit)
+                .padding([.top, .horizontal], Space.l)
+            Fields(.editor) {
+                Section {
+                    TextField("Name", text: $t.name)
+                    Picker("Picture", selection: $t.picture) {
+                        Text("None").tag(UUID?.none)
+                        ForEach(model.scene.pictures) { Text($0.name).tag(UUID?.some($0.id)) }
+                    }.help("Use a picture in place of the first component")
+                    Toggle("Invert alpha", isOn: $t.invertAlpha)
+                    HStack(spacing: Space.s) {
                         Button("Randomize") {
                             var r = SplitMix(.random(in: 0...(.max))); t = .random(&r)
-                        }; Button("Add to Library") { mine.add(t.name, t) }
-                    }
-                    Picker("Picture", selection: $t.picture) {
-                        Text("None").tag(UUID?.none);
-                        ForEach(model.scene.pictures) { Text($0.name).tag(UUID?.some($0.id)) }
-                    }.help("Use a picture in place of the first component");
-                    Toggle("Invert alpha", isOn: $t.invertAlpha)
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 46))]) {
-                            ForEach(mine.items) { i in
-                                pick(i.value).contextMenu { Button("Delete", role: .destructive) { mine.delete(i.id) } }
-                            }; ForEach(Presets.textures) { g in ForEach(g.items) { pick($0) } }
                         }
+                        Button("Add to Library") { mine.add(t.name, t) }
                     }
-                }.frame(width: 250).padding()
-                Divider();
-                ScrollView {
-                    VStack {
-                        HStack(alignment: .top, spacing: 8) { ForEach(t.components.indices, id: \.self) { comp($0) } }
-                        HStack {
-                            if t.components.count > 1 { Choice("Mix 1 and 2", $t.blend1, blendNames) };
-                            if t.components.count > 2 { Choice("Mix with 3", $t.blend2, blendNames) }; Spacer();
-                            if t.components.count < 3 {
-                                Button("Add Component") {
-                                    t.components.append(
-                                        TexComponent(
-                                            Noise(.gradient, 6, octaves: 4),
-                                            [V3(0, 0, 0), V3(0.5, 0.5, 0.5), V3(1, 1, 1)]))
-                                }
-                            }
+                }
+                Section2("Library") {
+                    LazyVGrid(columns: Tile.columns(Size.tile), spacing: Space.m) {
+                        ForEach(mine.items) { i in
+                            pick(i.value).contextMenu { Button("Delete", role: .destructive) { mine.delete(i.id) } }
                         }
-                    }.padding()
+                        ForEach(Presets.textures) { g in ForEach(g.items) { pick($0) } }
+                    }
                 }
             }
         }
     }
-    func pick(_ x: Texture) -> some View {
+    private var parts: some View {
+        HStack(spacing: Space.s) {
+            Picker("Component", selection: $part) {
+                ForEach(t.components.indices, id: \.self) { Text("Component \($0 + 1)").tag($0) }
+            }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            Spacer()
+            Button("Add", systemImage: "plus") {
+                t.components.append(
+                    TexComponent(Noise(.gradient, 6, octaves: 4), [V3(0, 0, 0), V3(0.5, 0.5, 0.5), V3(1, 1, 1)]))
+            }.disabled(t.components.count > 2).help("Add a component, up to three")
+            Button("Remove", systemImage: "minus") { t.components.remove(at: part) }
+                .disabled(t.components.count < 2).help("Remove this component")
+        }.controlSize(.small)
+    }
+    private func pick(_ x: Texture) -> some View {
         Button {
             t = x
         } label: {
-            Thumb("t" + Thumbs.key(x), 44) { [p = model.scene.pictures] in Stage.texture(x, p) }
-        }.buttonStyle(.plain).help(x.name).accessibilityLabel(x.name)
+            Tile(x.name, "t" + Thumbs.key(x)) { [p = model.scene.pictures] in Stage.texture(x, p) }
+        }.buttonStyle(.plain)
     }
-    func b<T>(_ i: Int, _ k: WritableKeyPath<TexComponent, T>) -> Binding<T> {
+    private func b<T>(_ i: Int, _ k: WritableKeyPath<TexComponent, T>) -> Binding<T> {
         Binding {
             t.components.indices.contains(i) ? t.components[i][keyPath: k] : TexComponent()[keyPath: k]
         } set: {
             if t.components.indices.contains(i) { t.components[i][keyPath: k] = $0 }
         }
     }
-    func comp(_ i: Int) -> some View {
-        let c = t.components[i];
-        return GroupBox("Component \(i + 1)") {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Thumb("c" + Thumbs.key(c), 90) { Stage.texture(Texture("c", [c])) };
-                    VStack(alignment: .leading) {
-                        Toggle("Color", isOn: b(i, \.outColor)); Toggle("Alpha", isOn: b(i, \.outAlpha));
-                        Toggle("Bump", isOn: b(i, \.outBump));
-                        if t.components.count > 1 { Button("Remove") { t.components.remove(at: i) } }
-                    }
+    private func form(_ i: Int) -> some View {
+        let c = t.components[i]
+        return Fields(.editor) {
+            Section {
+                HStack(spacing: Space.l) {
+                    Thumb("c" + Thumbs.key(c), Size.bigTile) { Stage.texture(Texture("c", [c])) }
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        Toggle("Color", isOn: b(i, \.outColor)); Toggle("Alpha", isOn: b(i, \.outAlpha))
+                        Toggle("Bump", isOn: b(i, \.outBump))
+                    }.toggleStyle(.checkbox)
                 }
-                noise("Noise", b(i, \.noise)); Divider();
-                Text("Phase").font(.headline);
-                Num("Amount", b(i, \.phaseAmount), 0...2); if c.phaseAmount > 0 { noise("Phase noise", b(i, \.phase)) };
-                Divider(); Choice("Filter", b(i, \.filter), filterNames);
+                if i == 1 { Choice("Mix with 1", $t.blend1, blendNames) }
+                if i == 2 { Choice("Mix with 1 and 2", $t.blend2, blendNames) }
+            }
+            Section2("Noise") { noise(b(i, \.noise)) }
+            Section2("Phase") {
+                Num("Amount", b(i, \.phaseAmount), 0...2); if c.phaseAmount > 0 { noise(b(i, \.phase)) }
+            }
+            Section2("Filter") {
+                Choice("Kind", b(i, \.filter), filterNames)
                 if c.filter > 0 {
                     Num("A", b(i, \.a), -10...10); Num("B", b(i, \.b), -10...10); Num("C", b(i, \.c), -10...10)
-                }; Num("Bump height", b(i, \.bump), -4...4); Divider();
-                Choice("Colors", b(i, \.colorMode), colorModes);
-                HStack {
-                    ForEach(0..<min(3, c.colors.count), id: \.self) { k in
-                        Tint("", b(i, \.colors[k])).labelsHidden().accessibilityLabel("Color \(k + 1)")
-                    }
                 }
+                Num("Bump height", b(i, \.bump), -4...4)
             }
-        }.frame(minWidth: 230, maxWidth: .infinity)
+            Section2("Colors") {
+                Choice("Kind", b(i, \.colorMode), colorModes)
+                ForEach(0..<min(3, c.colors.count), id: \.self) { Tint("Color \($0 + 1)", b(i, \.colors[$0])) }
+            }
+        }
     }
-    @ViewBuilder func noise(_ n: String, _ v: Binding<Noise>) -> some View {
-        Picker(n, selection: v.type) { ForEach(NoiseType.allCases) { Text($0.label).tag($0) } };
-        Choice("Mode", v.mode, noiseModes); Count("Octaves", v.octaves, 1...10);
-        Picker("Dimensions", selection: v.dims) { ForEach(1..<4) { Text("\($0)D").tag($0) } }.pickerStyle(.segmented);
+    @ViewBuilder private func noise(_ v: Binding<Noise>) -> some View {
+        Picker("Kind", selection: v.type) { ForEach(NoiseType.allCases) { Text($0.label).tag($0) } }
+        Choice("Mode", v.mode, noiseModes); Count("Octaves", v.octaves, 1...10)
+        Picker("Dimensions", selection: v.dims) { ForEach(1..<4) { Text("\($0)D").tag($0) } }.pickerStyle(.segmented)
         Vec("Frequency", v.freq); Vec("Angle", v.angle)
     }
 }
@@ -404,8 +427,8 @@ struct TerrainEditor: View {
     }
     var body: some View {
         HStack(spacing: 0) {
-            effects.frame(width: 340); Divider()
-            VStack(spacing: 12) {
+            effects.frame(width: Size.panel + Space.xxl); Divider()
+            VStack(spacing: Space.l) {
                 HeightCanvas(
                     t: t, color: color,
                     paint: { p in
@@ -416,9 +439,9 @@ struct TerrainEditor: View {
                                 original: original.n == t.n ? original.h : nil)
                         }
                     }, end: { model.holding = false }
-                ).aspectRatio(1, contentMode: .fit).frame(maxHeight: .infinity)
+                ).aspectRatio(1, contentMode: .fit)
                 BrushPicker(mode: $mode)
-                Grid(horizontalSpacing: 20, verticalSpacing: 8) {
+                Grid(horizontalSpacing: Space.l, verticalSpacing: Space.s) {
                     GridRow {
                         Num("Brush size", $radius, 0.005...0.5); Num("Softness", $soft)
                     }
@@ -426,27 +449,27 @@ struct TerrainEditor: View {
                         Num("Flow", $flow); Num("Level", $level)
                     }
                 }.controlSize(.small)
-            }.padding(20).frame(minWidth: 340); Divider()
-            settings.frame(width: 320)
+            }.padding(Space.l).frame(minWidth: 352, maxHeight: .infinity, alignment: .top); Divider()
+            settings.frame(width: Size.panel)
         }
     }
     private var effects: some View {
-        Fields {
+        Fields(.editor) {
             Section2("New Land") {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), spacing: 10)], spacing: 12) {
+                LazyVGrid(columns: Tile.columns(Size.tile), spacing: Space.l) {
                     ForEach(LandForm.allCases) { f in
                         Button {
                             act("New Land") { make(f, &$0) }
                         } label: {
-                            Tile(f.rawValue, "land" + f.rawValue, 62) { Stage.land(f) }
+                            Tile(f.rawValue, "land" + f.rawValue) { Stage.land(f) }
                         }.buttonStyle(.plain)
                     }
-                }.padding(.vertical, 6)
+                }.padding(.vertical, Space.xs)
             }
             Section { Num("Strength", $amount).help("How much the effects below change the land") }
             ForEach(TerrainTool.sections, id: \.0) { n, l in
                 Section2(n, open: n == "Generate" || n == "Shape") {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible())], spacing: 2) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible())], spacing: 0) {
                         ForEach(l) { k in
                             EffectButton(tool: k) {
                                 act(k.rawValue) { $0.apply(k, amount: amount, seed: .random(in: 1...99999)) }
@@ -459,8 +482,8 @@ struct TerrainEditor: View {
     }
     private var settings: some View {
         VStack(spacing: 0) {
-            LivePreview(scene: preview, samples: 6).frame(height: 190).padding([.top, .horizontal], 20)
-            Fields {
+            LivePreview(scene: preview, samples: 6).frame(height: 192).padding([.top, .horizontal], Space.l)
+            Fields(.editor) {
                 Section {
                     Picker(
                         "Resolution",
@@ -475,6 +498,7 @@ struct TerrainEditor: View {
                         }
                     }
                     Num("Clip below", bind(\.clipLow, "Clip Below")); Num("Clip above", bind(\.clipHigh, "Clip Above"))
+                    Toggle("Smooth", isOn: bind(\.smooth, "Smooth"))
                     Toggle("Solid", isOn: bind(\.solid, "Solid"))
                     Toggle("Mirrored lattice", isOn: bind(\.lattice, "Mirrored Lattice"))
                     Toggle("Color by altitude", isOn: $color)
@@ -482,8 +506,8 @@ struct TerrainEditor: View {
                         .help("Brings back the land from when this window opened")
                 }
                 Section2("Height Filter") {
-                    CurveEditor(c: $curve, label: "Height filter").frame(height: 110).padding(.vertical, 6)
-                    HStack {
+                    CurveEditor(c: $curve, label: "Height filter").frame(height: 112).padding(.vertical, Space.xs)
+                    HStack(spacing: Space.s) {
                         Button("Apply") {
                             act("Height Filter") {
                                 $0.filter((0...256).map { curveValue(curve, Float($0) / 256) }, blend: amount)
@@ -504,18 +528,18 @@ struct TerrainEditor: View {
                         Choice(
                             "Mode", $blend, ["Mix", "Add", "Subtract", "Multiply", "Highest", "Lowest", "Difference"])
                         Num("Strength", $mix)
-                        HStack {
+                        HStack(spacing: Space.s) {
                             Button("Combine") { act("Combine With Picture", combine) }
                             Button("Replace") { act("Replace With Picture") { $0.h = picture!.resized($0.n).h } }
                         }
                     }
                 }
                 Section {
-                    HStack {
+                    HStack(spacing: Space.s) {
                         Button("Export Heights…") { export(heights: true) }
                         Button("Export Mesh…") { export(heights: false) }
                     }
-                    if let e = error { Text(e).foregroundStyle(.red) }
+                    if let e = error { Text(e).foregroundStyle(Color.danger) }
                 }
             }
         }
@@ -581,7 +605,8 @@ struct HeightCanvas: View {
                     let p = SIMD2(Float(d.location.x / g.size.width), Float(1 - d.location.y / g.size.height));
                     paint(simd_clamp(p, .zero, .one))
                 }.onEnded { _ in end() })
-        }.accessibilityElement().accessibilityLabel("Height map. Drag to paint.")
+        }.clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+            .accessibilityElement().accessibilityLabel("Height map. Drag to paint.")
     }
 }
 
@@ -598,11 +623,11 @@ struct MeshEditor: View {
     }
     var body: some View {
         HStack(spacing: 0) {
-            VStack(spacing: 12) {
+            VStack(spacing: Space.l) {
                 LivePreview(scene: preview); Num("Turn", $turn, -180...180).controlSize(.small)
-            }.padding(20)
+            }.padding(Space.l)
             Divider()
-            Fields {
+            Fields(.editor) {
                 Section {
                     LabeledContent("Points", value: m.positions.count.formatted())
                     LabeledContent("Triangles", value: (m.triangles.count / 3).formatted())
@@ -615,24 +640,24 @@ struct MeshEditor: View {
                         })
                 }
                 Section("Shape") {
-                    Button("Subdivide") { act("Subdivide") { $0.subdivide() } }.disabled(tooBig)
-                    Button("Relax") { act("Relax") { $0.relax() } }
-                    Button("Subdivide and Relax") {
-                        act("Subdivide and Relax") {
-                            $0.subdivide(); $0.relax()
-                        }
-                    }.disabled(tooBig)
-                    Button("Reverse Faces") {
-                        act("Reverse Faces") {
-                            for i in stride(from: 0, to: $0.triangles.count, by: 3) { $0.triangles.swapAt(i, i + 1) }
-                        }
+                    HStack(spacing: Space.s) {
+                        Button("Subdivide") { act("Subdivide") { $0.subdivide() } }.disabled(tooBig)
+                            .help("Four triangles in place of each one")
+                        Button("Relax") { act("Relax") { $0.relax() } }.help("Evens out the bumps")
+                        Button("Reverse Faces") {
+                            act("Reverse Faces") {
+                                for i in stride(from: 0, to: $0.triangles.count, by: 3) {
+                                    $0.triangles.swapAt(i, i + 1)
+                                }
+                            }
+                        }.help("Turns the outside in")
                     }
                 }
                 Section("Join") {
                     Num("Distance", $eps, 0.0001...0.1, digits: 4)
                     Button("Join Near Points") { act("Join Points") { $0.weld(eps) } }
                 }
-            }.frame(width: 300)
+            }.frame(width: Size.panel)
         }
     }
     private var tooBig: Bool { m.triangles.count > 6_000_000 }
@@ -650,25 +675,26 @@ struct PictureLibrary: View {
             }
         } else {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 16)], spacing: 20) {
+                LazyVGrid(columns: Tile.columns(128), spacing: Space.xl) {
                     ForEach(model.scene.pictures) { p in
-                        VStack(spacing: 6) {
+                        VStack(spacing: Space.s) {
                             if let i = decodeImage(p.png) {
-                                Image(decorative: i, scale: 1).resizable().aspectRatio(contentMode: .fit).frame(
-                                    height: 90)
+                                Image(decorative: i, scale: 1).resizable().aspectRatio(contentMode: .fit)
+                                    .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+                                    .frame(height: 96)
                             }
-                            Text(p.name).lineLimit(1).truncationMode(.middle)
-                            HStack {
+                            Text(p.name).font(.small).lineLimit(1).truncationMode(.middle)
+                            HStack(spacing: Space.s) {
                                 Button("Place") { model.createPicture(p) }
                                 Button("Delete", role: .destructive) { delete(p) }
                             }.controlSize(.small)
                         }
                     }
-                }.padding(20)
+                }.padding(Space.l)
             }.safeAreaInset(edge: .bottom) {
                 HStack {
                     Button("Add Pictures…", action: add); Spacer()
-                }.padding(12).background(.bar)
+                }.padding(Space.l).background(.bar)
             }
         }
     }
@@ -683,12 +709,12 @@ struct ReplicateSheet: View {
     @State private var x = Xform(pos: V3(25, 0, 0), scale: V3(1, 1, 1))
     var body: some View {
         SheetFrame(
-            title: "Replicate", width: 420, confirm: "Replicate", cancel: { model.sheet = nil },
+            title: "Replicate", confirm: "Replicate", cancel: { model.sheet = nil },
             done: {
                 model.duplicate(x, times: n); model.sheet = nil
             }
         ) {
-            Fields {
+            Fields(.sheet) {
                 Section {
                     Count("Copies", $n, 1...1000)
                 }
@@ -708,12 +734,12 @@ struct RandomizeSheet: View {
     @State private var s: Float = 0.2
     var body: some View {
         SheetFrame(
-            title: "Randomize", width: 420, confirm: "Randomize", cancel: { model.sheet = nil },
+            title: "Randomize", confirm: "Randomize", cancel: { model.sheet = nil },
             done: {
                 model.randomize(pos: p, rot: r, size: s); model.sheet = nil
             }
         ) {
-            Fields {
+            Fields(.sheet) {
                 Section {
                     Vec("Spread", $p); Vec("Rotate", $r); Num("Size change", $s)
                 }
@@ -734,8 +760,8 @@ struct MotionEditor: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 TransportBar(model: model, shortcut: false); Divider()
-                tracks.frame(minHeight: 140, maxHeight: .infinity); Divider()
-                storyboard.frame(height: 260)
+                tracks.frame(minHeight: 144, maxHeight: .infinity); Divider()
+                storyboard.frame(height: 256)
             }
             Divider()
             VStack(spacing: 0) {
@@ -745,17 +771,17 @@ struct MotionEditor: View {
                     }(), samples: model.playing ? 1 : 8
                 ).aspectRatio(
                     CGFloat(model.scene.render.width) / CGFloat(max(1, model.scene.render.height)), contentMode: .fit
-                ).padding([.top, .horizontal], 20)
+                ).padding([.top, .horizontal], Space.l)
                 settings
-            }.frame(width: 320)
+            }.frame(width: Size.panel)
         }
     }
     private var tracks: some View {
         List(selection: $track) {
             ForEach(model.scene.timeline.tracks) { t in
-                HStack {
-                    Text(name(t)).lineLimit(1).frame(width: 190, alignment: .leading)
-                    keys(of: t).frame(height: 28)
+                HStack(spacing: Space.s) {
+                    Text(name(t)).lineLimit(1).frame(width: 192, alignment: .leading)
+                    keys(of: t).frame(height: Size.control)
                 }.tag(t.id)
             }
         }.onDeleteCommand { if let t = track { delete(t) } }
@@ -802,32 +828,32 @@ struct MotionEditor: View {
     }
     private func delete(_ id: UUID) { model.edit("Delete Track") { $0.timeline.tracks.removeAll { $0.id == id } } }
     private var storyboard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Storyboard").font(.headline); Spacer()
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack(spacing: Space.s) {
+                Text("Storyboard").font(.heading); Spacer()
                 Count("Frames", $frames, 4...60, step: 4).fixedSize()
                 Button("Refresh", systemImage: "arrow.clockwise") { drawing += 1 }.labelStyle(.iconOnly)
                     .help("Draw the storyboard again")
             }.controlSize(.small)
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: Tile.columns(104), spacing: Space.l) {
                     ForEach(boards.indices, id: \.self) { i in
                         Button {
                             model.setTime(boards[i].0)
                         } label: {
-                            VStack(spacing: 4) {
+                            VStack(spacing: Space.xs) {
                                 Image(decorative: boards[i].1, scale: 1).resizable().aspectRatio(contentMode: .fit)
-                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                Text(String(format: "%.2f s", boards[i].0)).font(.caption).monospacedDigit()
+                                    .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+                                Text(String(format: "%.2f s", boards[i].0)).font(.small).monospacedDigit()
                             }
                         }.buttonStyle(.plain).help("Go to this time")
                     }
                 }
             }
-        }.padding([.top, .horizontal], 20).task(id: "\(frames) \(drawing)") { await draw() }
+        }.padding([.top, .horizontal], Space.l).task(id: "\(frames) \(drawing)") { await draw() }
     }
     private var settings: some View {
-        Fields {
+        Fields(.editor) {
             if let t = model.scene.timeline.tracks.first(where: { $0.id == track }) {
                 Section(name(t)) {
                     CurveEditor(
@@ -836,13 +862,13 @@ struct MotionEditor: View {
                         } set: { v in
                             change(t.id, "Time Curve", live: true) { $0.curve = v }
                         }, label: "Time curve"
-                    ).frame(height: 140).padding(.vertical, 6)
-                    HStack {
+                    ).frame(height: 144).padding(.vertical, Space.xs)
+                    HStack(spacing: Space.s) {
                         Menu("Time Curve") {
                             ForEach(timeCurves, id: \.0) { c in
                                 Button(c.0) { change(t.id, "Time Curve") { $0.curve = c.1 } }
                             }
-                        }.fixedSize()
+                        }.asButtons()
                         Button("More Points") {
                             change(t.id, "Time Curve") {
                                 let c = $0.curve, n = min(33, c.count * 2 - 1);
@@ -851,7 +877,7 @@ struct MotionEditor: View {
                         }
                     }
                     Row("Speed") {
-                        HStack {
+                        HStack(spacing: Space.s) {
                             Button("Half") { change(t.id, "Scale Time") { $0.keys.scale(2) } }
                             Button("Double") { change(t.id, "Scale Time") { $0.keys.scale(0.5) } }
                         }
@@ -871,7 +897,7 @@ struct MotionEditor: View {
                             if o.kind == .terrain { key(.terrain, o.id) }
                         }
                     }
-                }.fixedSize()
+                }.asButtons()
                 Picker("Frames per second", selection: model.bind(\.timeline.fps, "Frame Rate")) {
                     ForEach([10, 12, 15, 24, 25, 30, 50, 60], id: \.self) { Text("\($0)").tag($0) }
                 }
@@ -903,8 +929,9 @@ struct KeyMark: View {
     var body: some View {
         GeometryReader { g in
             let scale = g.size.width / max(0.01, length)
-            Rectangle().fill(hold.holds ? .yellow : .orange).frame(width: 9, height: 9).rotationEffect(.degrees(45))
-                .frame(width: 20, height: 20).contentShape(Rectangle()).position(
+            Rectangle().fill(hold.holds ? Color.guide : .keyframe).frame(width: Size.mark, height: Size.mark)
+                .rotationEffect(.degrees(45)).frame(width: Size.control, height: Size.control)
+                .contentShape(Rectangle()).position(
                     x: (dragged ?? time) * scale, y: g.size.height / 2
                 )
                 .gesture(

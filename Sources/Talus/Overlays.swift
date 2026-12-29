@@ -1,15 +1,20 @@
 import SwiftUI
 import TalusCore
 
+/// A small round button with an icon, for the bars and cards around the picture.
 struct IconButton: View {
-    let name: String, symbol: String, act: () -> Void
-    init(_ n: String, _ s: String, _ a: @escaping () -> Void) { name = n; symbol = s; act = a }
-    var body: some View {
-        Button(action: act) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .medium)).frame(width: 26, height: 24)
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain).help(name).accessibilityLabel(name)
+    let name: String, symbol: String, on: Bool, act: () -> Void
+    init(_ n: String, _ s: String, on: Bool = false, _ a: @escaping () -> Void) {
+        name = n; symbol = s; self.on = on; act = a
     }
+    var body: some View {
+        Button(action: act) { Image(systemName: symbol) }.buttonStyle(ToolStyle(on: on, height: Size.control))
+            .help(name).accessibilityLabel(name).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+extension View {
+    /// The surface of a message or a picture over the scene.
+    fileprivate func card() -> some View { glass(RoundedRectangle(cornerRadius: Radius.large, style: .continuous)) }
 }
 
 /// Work in progress and the latest message, at the top right of the picture.
@@ -17,25 +22,22 @@ struct StatusStack: View {
     @ObservedObject var model: Model; @ObservedObject private var jobs = Jobs.shared; @State private var hover = false;
     @State private var details = false
     var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
+        VStack(alignment: .trailing, spacing: Space.s) {
             ForEach(jobs.list) { j in
-                HStack(spacing: 8) {
+                HStack(spacing: Space.s) {
                     ProgressView(value: min(1, max(0, j.fraction))).progressViewStyle(.circular).controlSize(.small)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(j.title).fontWeight(.medium);
-                        Text([j.detail, j.left ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")).font(.caption)
+                        Text([j.detail, j.left ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")).font(.small)
                             .foregroundStyle(.secondary).monospacedDigit()
                     }
                     IconButton("Stop", "stop.fill", j.stop)
-                }.padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6).glass(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                )
-                .accessibilityElement(children: .contain)
+                }.padding(.leading, Space.m).padding([.trailing, .vertical], Space.s).card()
+                    .accessibilityElement(children: .contain)
             }
             if let n = model.note { message(n).id(n.id).transition(.opacity) }
-        }.padding(12).frame(maxWidth: 380, alignment: .topTrailing).animation(
-            .easeOut(duration: 0.2), value: model.note?.id
-        ).animation(.easeOut(duration: 0.2), value: jobs.list.count)
+        }.frame(maxWidth: 360, alignment: .topTrailing).animation(.quick, value: model.note?.id)
+            .animation(.quick, value: jobs.list.count)
     }
     @ViewBuilder func buttons(_ n: Note) -> some View {
         if let a = n.action {
@@ -45,27 +47,25 @@ struct StatusStack: View {
         }; if n.detail != nil { Button(details ? "Less" : "Details") { details.toggle() }.controlSize(.small) }
     }
     func message(_ n: Note) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 Image(
                     systemName: n.kind == .done
                         ? "checkmark.circle.fill"
                         : n.kind == .notice ? "info.circle.fill" : "exclamationmark.triangle.fill"
-                ).foregroundStyle(n.kind == .done ? Color.green : n.kind == .notice ? .accentColor : .orange)
+                ).foregroundStyle(n.kind == .done ? Color.done : n.kind == .notice ? .accentColor : .warning)
                     .accessibilityHidden(true)
                 Text(n.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 if n.text.count < 40 { buttons(n) }
                 IconButton("Close", "xmark") { model.note = nil }
             }
             if n.text.count >= 40, n.action != nil || n.detail != nil {
-                HStack { buttons(n) }.padding(.leading, 24).padding(.bottom, 2)
+                HStack(spacing: Space.s) { buttons(n) }.padding(.leading, Space.xl)
             }
             if details, let d = n.detail {
-                Text(d).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(d).font(.small.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             }
-        }.padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 6).glass(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-        ).onHover { hover = $0 }
+        }.padding(.leading, Space.m).padding([.trailing, .vertical], Space.s).card().onHover { hover = $0 }
             .task(id: "\(n.id)\(hover)") {
                 guard n.kind == .done, !hover else { return };
                 try? await Task.sleep(for: .seconds(n.action == nil ? 2.5 : 5));
@@ -81,25 +81,25 @@ struct StatusStack: View {
 struct ResultCard: View {
     @ObservedObject var model: Model; @ObservedObject var run: RenderRun; @State private var hover = false
     var body: some View {
-        ZStack { if let r = run.result, !run.running { card(r).transition(.opacity) } }.padding(12).animation(
-            .easeOut(duration: 0.2), value: run.result?.id)
+        ZStack { if let r = run.result, !run.running { finished(r).transition(.opacity) } }
+            .animation(.quick, value: run.result?.id)
     }
-    func card(_ r: RenderRun.Result) -> some View {
+    func finished(_ r: RenderRun.Result) -> some View {
         let a = CGFloat(r.image.width) / CGFloat(max(1, r.image.height)), w = min(240, 180 * a), h = min(180, w / a)
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: Space.s) {
             Image(decorative: r.image, scale: 1).resizable().interpolation(.high).frame(width: w, height: h).clipShape(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
             )
             .overlay(alignment: .topTrailing) {
-                IconButton("Close", "xmark") { run.result = nil }.background(.regularMaterial, in: Circle()).padding(5)
-                    .opacity(hover ? 1 : 0)
+                IconButton("Close", "xmark") { run.result = nil }.background(.regularMaterial, in: Circle())
+                    .padding(Space.xs).opacity(hover ? 1 : 0)
             }
             .contentShape(Rectangle()).onTapGesture { if run.image != nil { run.showing.toggle() } }.onDrag {
                 Self.provider(r)
             }.help("Drag this picture into another app. Click to see it full size.").accessibilityLabel(
                 "Finished picture"
             ).accessibilityHint(r.report)
-            HStack(spacing: 2) {
+            HStack(spacing: 0) {
                 if hover {
                     IconButton("Copy", "doc.on.doc") { Pictures.copy(r.image) };
                     IconButton("Save. Option-click to choose the place and format", "square.and.arrow.down") {
@@ -112,10 +112,11 @@ struct ResultCard: View {
                             ? r.file != nil
                                 ? "Saved, \(r.image.width) × \(r.image.height)" : "\(r.image.width) × \(r.image.height)"
                             : "Pass \(r.passes) of \(r.total)"
-                    ).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 4); Spacer(minLength: 0)
+                    ).font(.small).foregroundStyle(.secondary).lineLimit(1).padding(.leading, Space.xs)
+                    Spacer(minLength: 0)
                 }
-            }.frame(width: max(w, 118), height: 26)
-        }.padding(6).glass(RoundedRectangle(cornerRadius: 14, style: .continuous)).onHover { hover = $0 }
+            }.frame(width: max(w, 120), height: Size.control)
+        }.padding(Space.s).card().onHover { hover = $0 }
             .contextMenu {
                 Button("Copy") { Pictures.copy(r.image) };
                 Button("Save As…") { Pictures.save(r.image, r.name, ask: true, model) };
@@ -136,9 +137,9 @@ struct ResultCard: View {
 struct HistoryView: View {
     @ObservedObject var model: Model; @State private var files: [URL] = []
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.m) {
             HStack {
-                Text("Render History").font(.headline); Spacer();
+                Text("Render History").font(.dialogTitle); Spacer();
                 Button("Open Folder") {
                     try? FileManager.default.createDirectory(at: Prefs.pictures, withIntermediateDirectories: true);
                     NSWorkspace.shared.open(Prefs.pictures)
@@ -153,12 +154,14 @@ struct HistoryView: View {
                             : "Turn on automatic saving in Render Options to keep finished renders here."))
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: Tile.columns(144), spacing: Space.l) {
                         ForEach(files, id: \.self) { HistoryCell(model: model, file: $0, removed: load) }
                     }
                 }
             }
-        }.padding(14).frame(width: 520, height: 400).onAppear(perform: load).onChange(of: model.historyChanged) {
+        }.padding(Space.l).frame(width: Size.sheet, height: 400).onAppear(perform: load).onChange(
+            of: model.historyChanged
+        ) {
             load()
         }
     }
@@ -171,13 +174,13 @@ struct HistoryCell: View {
         let u = Pictures.scene(for: file); return FileManager.default.fileExists(atPath: u.path) ? u : nil
     }
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: Space.s) {
             ZStack {
-                RoundedRectangle(cornerRadius: 7).fill(.quaternary);
+                RoundedRectangle(cornerRadius: Radius.medium, style: .continuous).fill(.quaternary);
                 if let i = image {
                     Image(decorative: i, scale: 2).resizable().aspectRatio(contentMode: .fit).clipShape(
-                        RoundedRectangle(cornerRadius: 5)
-                    ).padding(3)
+                        RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                    ).padding(Space.xs)
                 }
             }.frame(height: 96)
                 .overlay(alignment: .bottom) {
@@ -185,12 +188,12 @@ struct HistoryCell: View {
                         IconButton("Copy", "doc.on.doc", copy);
                         IconButton("Show in Finder", "folder") { Pictures.reveal(file) };
                         if scene != nil { IconButton("Restore This Scene", "arrow.uturn.backward", restore) }
-                    }.glass(Capsule()).padding(5).opacity(hover ? 1 : 0)
+                    }.glass(Capsule()).padding(Space.s).opacity(hover ? 1 : 0)
                 }
                 .contentShape(Rectangle()).onTapGesture(count: 2) { NSWorkspace.shared.open(file) }.onDrag {
                     NSItemProvider(contentsOf: file) ?? NSItemProvider()
                 }.onHover { hover = $0 }
-            Text(file.deletingPathExtension().lastPathComponent).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(file.deletingPathExtension().lastPathComponent).font(.small).foregroundStyle(.secondary).lineLimit(1)
                 .truncationMode(.middle).help(file.lastPathComponent)
         }.contextMenu {
             Button("Open") { NSWorkspace.shared.open(file) }; Button("Copy", action: copy);
@@ -240,13 +243,13 @@ struct RenderOptionsSheet: View {
     @AppStorage("renderScale") private var scale = 1.0; @AppStorage("panorama") private var panorama = false
     var body: some View {
         SheetFrame(
-            title: "Render Options", width: 460, confirm: model.region == nil || panorama ? "Render" : "Render Area",
+            title: "Render Options", confirm: model.region == nil || panorama ? "Render" : "Render Area",
             cancel: { model.sheet = nil },
             done: {
                 model.sheet = nil; model.render()
             }
         ) {
-            Form {
+            Fields(.sheet) {
                 Picker("Show", selection: $mode) {
                     ForEach(RenderMode.allCases.filter { $0 != .objectID }) { Text($0.label).tag(Int($0.rawValue)) }
                 }
@@ -261,7 +264,7 @@ struct RenderOptionsSheet: View {
                     }
                 }; Toggle("360° panorama", isOn: $panorama)
                 Section("Finished Pictures") { SavingOptions() }
-            }.formStyle(.grouped).scrollDisabled(true)
+            }.scrollDisabled(true)
         }
     }
 }
@@ -311,8 +314,8 @@ struct KeyGuide: View {
 struct Scrub: View {
     let label: String; @Binding var v: Float; @State private var last: CGFloat = 0
     var body: some View {
-        Text(label).font(.caption).foregroundStyle(.secondary).frame(width: 14, height: 20).contentShape(Rectangle())
-            .sideways().help("Drag sideways to change").gesture(
+        Text(label).font(.small).foregroundStyle(.secondary).frame(width: Space.m, height: Size.control)
+            .contentShape(Rectangle()).sideways().help("Drag sideways to change").gesture(
                 DragGesture(minimumDistance: 1).onChanged { d in
                     v +=
                         Float(d.translation.width - last) * max(0.1, abs(v) * 0.005)

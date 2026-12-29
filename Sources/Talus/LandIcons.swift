@@ -63,25 +63,25 @@ struct EffectButton: View {
     let tool: TerrainTool, act: () -> Void
     var body: some View {
         Button(action: act) {
-            HStack(spacing: 8) {
-                LandIcon.image(tool); Text(tool.rawValue).font(.subheadline).lineLimit(1);
+            HStack(spacing: Space.s) {
+                LandIcon.image(tool); Text(tool.rawValue).font(.small).lineLimit(1);
                 Spacer(minLength: 0)
             }
-        }.buttonStyle(ToolStyle(height: 28))
+        }.buttonStyle(ToolStyle())
     }
 }
 struct BrushPicker: View {
     @Binding var mode: Terrain.PaintMode
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             ForEach(Terrain.PaintMode.allCases) { m in
                 Button {
                     mode = m
                 } label: {
-                    VStack(spacing: 2) {
-                        LandIcon.image(m); Text(m.rawValue).font(.subheadline)
+                    VStack(spacing: 0) {
+                        LandIcon.image(m); Text(m.rawValue).font(.small).lineLimit(1)
                     }.frame(maxWidth: .infinity)
-                }.buttonStyle(ToolStyle(on: mode == m, height: 44)).accessibilityAddTraits(
+                }.buttonStyle(ToolStyle(on: mode == m, height: Size.bar)).accessibilityAddTraits(
                     mode == m ? .isSelected : [])
             }
         }.accessibilityElement(children: .contain).accessibilityLabel("Brush")

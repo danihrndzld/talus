@@ -32,12 +32,14 @@ final class ViewportView: NSView {
 
     init(_ m: Model) {
         model = m; super.init(frame: .zero); wantsLayer = true;
-        card.backgroundColor = NSColor(white: 0.13, alpha: 1).cgColor; card.shadowOpacity = 0.3; card.shadowRadius = 12;
-        card.shadowOffset = CGSize(width: 0, height: 4); layer?.addSublayer(card);
+        card.backgroundColor = NSColor(white: 0.13, alpha: 1).cgColor; layer?.addSublayer(card);
+        card.shadowOpacity = Float(Lift.floating.shade); card.shadowRadius = Lift.floating.blur;
+        card.shadowOffset = CGSize(width: 0, height: Lift.floating.drop);
         picture.masksToBounds = true; final.masksToBounds = true; picture.contentsGravity = .resize;
         picture.magnificationFilter = .linear; layer?.addSublayer(picture); final.contentsGravity = .resizeAspect;
         final.minificationFilter = .trilinear; layer?.addSublayer(final);
-        bar.backgroundColor = NSColor.controlAccentColor.cgColor; bar.cornerRadius = 1.5; bar.anchorPoint = .zero;
+        bar.backgroundColor = NSColor.controlAccentColor.cgColor; bar.cornerRadius = Space.xs / 2;
+        bar.anchorPoint = .zero;
         layer?.addSublayer(bar); overlay.owner = self; overlay.autoresizingMask = [.width, .height];
         addSubview(overlay); setAccessibilityElement(true); setAccessibilityRole(.image);
         setAccessibilityLabel("Scene view")
@@ -68,7 +70,7 @@ final class ViewportView: NSView {
     private var frameArea: CGRect {
         guard bounds.width > 64, bounds.height > 64 else { return bounds };
         let a = CGFloat(max(1, model.scene.render.width)) / CGFloat(max(1, model.scene.render.height)),
-            b = bounds.insetBy(dx: 16, dy: 16)
+            b = bounds.insetBy(dx: Space.l, dy: Space.l)
         ; let w = min(b.width, b.height * a), h = w / a;
         return CGRect(x: b.midX - w / 2, y: b.midY - h / 2, width: w, height: h)
     }
@@ -90,7 +92,9 @@ final class ViewportView: NSView {
         bar.isHidden = !run.running; CATransaction.commit();
         if run.running {
             bar.frame = CGRect(
-                x: r.minX, y: min(r.maxY + 6, bounds.maxY - 4), width: max(3, r.width * run.fraction), height: 3)
+                x: r.minX, y: min(r.maxY + Space.xs, bounds.maxY - Space.xs),
+                width: max(Space.xs, r.width * run.fraction),
+                height: Space.xs)
         }
         window?.invalidateCursorRects(for: self);
         if run.showing && run.image != nil && run.part == nil { live.stop(); last = nil; return }
@@ -246,7 +250,8 @@ final class ViewportView: NSView {
         (["X", "Y", "Z"][i] as NSString).draw(
             at: p,
             withAttributes: [
-                .font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: Self.axisColors[i],
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .bold),
+                .foregroundColor: Self.axisColors[i],
             ])
     }
     /// The half of each ring that faces away is faint.
@@ -293,22 +298,24 @@ final class ViewportView: NSView {
                 "\(Int(r.width * CGFloat(z.0))) × \(Int(r.height * CGFloat(z.1)))", CGPoint(x: q.minX, y: q.maxY + 6), a
             )
         }
-        if let (t, p) = readout { tag(t, CGPoint(x: p.x + 14, y: p.y + 14), a) }
+        if let (t, p) = readout { tag(t, CGPoint(x: p.x + Space.l, y: p.y + Space.l), a) }
     }
     private func tag(_ t: String, _ p: CGPoint, _ a: CGRect) {
         let
             s = NSAttributedString(
                 string: t,
                 attributes: [
-                    .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .medium),
                     .foregroundColor: NSColor.white,
                 ]), z = s.size()
         ;
         let r = CGRect(
-            x: max(a.minX + 4, min(a.maxX - z.width - 16, p.x)), y: max(a.minY + 4, min(a.maxY - z.height - 10, p.y)),
-            width: z.width + 12, height: z.height + 6);
-        NSColor.black.withAlphaComponent(0.72).setFill(); NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5).fill();
-        s.draw(at: CGPoint(x: r.minX + 6, y: r.minY + 3))
+            x: max(a.minX + Space.xs, min(a.maxX - z.width - 2 * Space.s - Space.xs, p.x)),
+            y: max(a.minY + Space.xs, min(a.maxY - z.height - Space.s - Space.xs, p.y)),
+            width: z.width + 2 * Space.s, height: z.height + Space.s);
+        NSColor.black.withAlphaComponent(0.72).setFill();
+        NSBezierPath(roundedRect: r, xRadius: Radius.small, yRadius: Radius.small).fill();
+        s.draw(at: CGPoint(x: r.minX + Space.s, y: r.minY + Space.xs))
     }
     static func words(_ d: V3) -> String {
         let p = (0..<3).filter { abs(d[$0]) >= 0.05 }.map {

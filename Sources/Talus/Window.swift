@@ -13,15 +13,15 @@ struct MainView: View {
                 model.sidebar = $0 != .detailOnly
             }
         ) {
-            Sidebar(model: model).navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 340)
+            Sidebar(model: model).navigationSplitViewColumnWidth(min: 192, ideal: 232, max: 344)
         } detail: {
             canvas.inspector(isPresented: $model.inspector) {
-                Inspector(model: model).inspectorColumnWidth(min: 300, ideal: 330, max: 420)
+                Inspector(model: model).inspectorColumnWidth(min: Size.panel, ideal: 336, max: 448)
             }
         }
         .frame(minWidth: 720, minHeight: 480)
         .toolbar(id: "main") {
-            adding; gap; changing; gap; finishing
+            adding; changing; finishing
         }
         .onAppear {
             model.undo = undo
@@ -51,23 +51,20 @@ struct MainView: View {
         VStack(spacing: 0) {
             Viewport(model: model, run: model.run).frame(
                 minWidth: 320, maxWidth: .infinity, minHeight: 200, maxHeight: .infinity
-            ).overlay(alignment: .bottomLeading) { ResultCard(model: model, run: model.run) }
+            ).overlay(alignment: .bottomLeading) { ResultCard(model: model, run: model.run).padding(Space.l) }
                 .overlay(alignment: .topTrailing) {
-                    VStack(alignment: .trailing, spacing: 0) {
-                        AxisBall(model: model).padding([.top, .trailing], Size.margin); StatusStack(model: model)
-                    }
-                }.overlay(alignment: .topLeading) { ViewLabel(model: model).padding(Size.margin) }
-                .overlay(alignment: .bottomTrailing) { ViewButtons(model: model).padding(Size.margin) }
+                    VStack(alignment: .trailing, spacing: Space.l) {
+                        AxisBall(model: model); StatusStack(model: model)
+                    }.padding(Space.l)
+                }.overlay(alignment: .topLeading) { ViewLabel(model: model).padding(Space.l) }
+                .overlay(alignment: .bottomTrailing) { ViewButtons(model: model).padding(Space.l) }
                 .overlay(alignment: .bottom) {
-                    if model.hints {
-                        Hints(run: model.run, flat: model.viewKind.isOrtho).padding(.bottom, Size.margin)
-                    }
+                    ZStack {
+                        if model.hints { Hints(run: model.run, flat: model.viewKind.isOrtho).transition(.opacity) }
+                    }.padding(.bottom, Space.l + Space.xs).animation(.quick, value: model.hints)
                 }
             if model.showTimeline { Divider(); TransportBar(model: model) }
         }
-    }
-    @ToolbarContentBuilder private var gap: some CustomizableToolbarContent {
-        if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
     }
     @ToolbarContentBuilder private var adding: some CustomizableToolbarContent {
         ToolbarItem(id: "land") {
@@ -105,23 +102,19 @@ struct MainView: View {
             }.pickerStyle(.segmented).help("Move (W), rotate (E) or scale (R) with the handles")
         }
         ToolbarItem(id: "snap") {
-            Menu {
-                SnapItems(model: model)
-            } label: {
-                Label("Snapping", systemImage: "square.grid.3x3")
-            }
-            .help("What objects catch on while you drag them")
+            // the group keeps it apart from the button beside it, and gray leaves the color to Render
+            ControlGroup { Toggle(isOn: $model.magnet) { icon("Magnet", Glyph.magnet.image) }.tint(.gray) }
+                .help("Hold what you drag at what it touches (N). Option lets go.")
         }
     }
     @ToolbarContentBuilder private var finishing: some CustomizableToolbarContent {
-        ToolbarItem(id: "history") {
+        ToolbarItem(id: "history", placement: .primaryAction) {
             Button("Render History", systemImage: "photo.stack") { model.showHistory.toggle() }
                 .help("Pictures you rendered before").popover(isPresented: $model.showHistory, arrowEdge: .bottom) {
                     HistoryView(model: model)
                 }
         }
         ToolbarItem(id: "render", placement: .primaryAction) { RenderButton(model: model, run: model.run) }
-        gap
         ToolbarItem(id: "inspector", placement: .primaryAction) {
             Button("Inspector", systemImage: "sidebar.trailing") { model.inspector.toggle() }
                 .help(model.inspector ? "Hide the inspector" : "Show the inspector")
@@ -155,7 +148,7 @@ struct SunDial: View {
             ZStack {
                 Circle().fill(alt >= 0 ? Color.blue.opacity(0.45) : Color.indigo.opacity(0.35));
                 Circle().stroke(.secondary);
-                Circle().fill(alt >= 0 ? .yellow : .white).frame(width: r / 2.6, height: r / 2.6).position(
+                Circle().fill(alt >= 0 ? Color.sunlight : .white).frame(width: Space.l, height: Space.l).position(
                     x: r + sin(a) * k, y: r - cos(a) * k)
             }.contentShape(Circle()).gesture(
                 DragGesture(minimumDistance: 0).onChanged { d in
@@ -221,12 +214,12 @@ struct Sidebar: View {
         .onDeleteCommand { model.delete() }
         .safeAreaInset(edge: .bottom) {
             if model.livePreview && model.viewKind != .camera {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Camera").font(.subheadline).foregroundStyle(.secondary);
+                VStack(alignment: .leading, spacing: Space.s) {
+                    Text("Camera").font(.small).foregroundStyle(.secondary);
                     LivePreview(scene: nano, samples: 3).aspectRatio(
                         CGFloat(model.scene.render.width) / CGFloat(max(1, model.scene.render.height)),
                         contentMode: .fit)
-                }.padding(12)
+                }.padding(Space.m)
             }
         }
     }
@@ -243,7 +236,7 @@ struct ObjectRow: View {
     @ObservedObject var model: Model; let o: Object; @State private var hover = false
     var body: some View {
         Label {
-            HStack(spacing: 6) {
+            HStack(spacing: Space.s) {
                 Text(o.name).lineLimit(1).foregroundStyle(o.hidden ? .secondary : .primary);
                 if o.boolean != .neutral {
                     Text(["", "+", "−", "∩"][o.boolean.rawValue]).foregroundStyle(.secondary).help(o.boolean.label)
@@ -274,14 +267,14 @@ struct Inspector: View {
         VStack(spacing: 0) {
             Picker("Inspector", selection: $model.tab) {
                 ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, Size.margin).padding(.vertical, 10)
+            }.pickerStyle(.segmented).wide().labelsHidden().padding([.top, .horizontal], Space.m)
             if model.tab == .object, model.primary == nil {
                 ContentUnavailableView(
                     "Nothing Selected", systemImage: "cursorarrow.click",
                     description: Text("Click an object in the scene or in the list.")
                 ).frame(maxHeight: .infinity)
             } else {
-                Fields {
+                Fields(.inspector) {
                     switch model.tab {
                     case .object: ObjectPanel(model: model);
                     case .material: MaterialPanel(model: model);
@@ -300,81 +293,90 @@ struct ObjectPanel: View {
             Group {
                 Section {
                     TextField("Name", text: model.bind(o.id, \.name, "Rename", or: "", all: false));
-                } footer: {
-                    if model.selection.count > 1 {
-                        Text("\(model.selection.count) objects selected. Shared settings change on all of them.")
-                    }
-                }
-                Section2("Place and Size") {
-                    Vec("Position", x(o, \.xf.pos, V3())); Vec("Rotation", x(o, \.xf.rot, V3()));
-                    Vec("Size", x(o, \.xf.scale, V3(1, 1, 1)))
-                    HStack {
-                        Menu("Align") { AlignItems(model: model) }; Menu("Flip") { FlipItems(model: model) };
-                        Menu("Reset") { ResetItems(model: model) }
-                    }.fixedSize().frame(maxWidth: .infinity, alignment: .leading)
-                }
-                kindSection(o)
-                Section2("Combine") {
-                    Row("Boolean") {
-                        Picker("Boolean", selection: model.bind(o.id, \.boolean, "Boolean", or: .neutral)) {
+                    Row("Combine") {
+                        Picker("Combine", selection: model.bind(o.id, \.boolean, "Combine", or: .neutral)) {
                             ForEach(BooleanOp.allCases) { Text($0.label).tag($0) }
-                        }.labelsHidden().help("Works between objects of one group")
+                        }.labelsHidden().help("How it combines with the other objects of its group")
                     }
                     if o.boolean == .negative {
                         Toggle(
                             "Cut surfaces keep this material",
                             isOn: model.bind(o.id, \.transferMaterial, "Transfer Material", or: false))
                     }
-                }
-                Section2("Links", open: false) {
-                    ObjectMenu(model: model, label: "Parent", id: o.parent, not: o.id) { p in
-                        model.edit("Link") { $0.reparent(o.id, to: p) }
-                    }
-                    if o.parent != nil {
-                        Row("Follow its") {
-                            HStack {
-                                Toggle("Move", isOn: model.bind(o.id, \.inheritMove, "Link", or: true));
-                                Toggle("Rotate", isOn: model.bind(o.id, \.inheritRotate, "Link", or: true));
-                                Toggle("Size", isOn: model.bind(o.id, \.inheritScale, "Link", or: true))
-                            }.toggleStyle(.checkbox).fixedSize()
-                        }
-                    }
-                    ObjectMenu(model: model, label: "Look at", id: o.target, not: o.id) { p in
-                        model.edit("Track") { $0[o.id]?.target = p }
-                    };
-                    ObjectMenu(model: model, label: "Follow path", id: o.followPath, not: o.id, only: .path) { p in
-                        model.edit("Follow Path") { $0[o.id]?.followPath = p }
-                    }
-                    if o.followPath != nil {
-                        Num("Along path", model.bind(o.id, \.pathPosition, "Path Position", or: 0));
-                        Toggle("Turn with path", isOn: model.bind(o.id, \.alignToPath, "Align to Path", or: false))
+                } footer: {
+                    if model.selection.count > 1 {
+                        Text("\(model.selection.count) objects selected. Shared settings change on all of them.")
+                    } else if o.boolean != .neutral, o.parent == nil {
+                        Text("Group it with other objects to see them combine.")
                     }
                 }
-                Section2("Display", open: false) {
-                    Row("Family") {
-                        Picker("Family", selection: model.bind(o.id, \.family, "Family", or: 0)) {
-                            ForEach(model.scene.families.indices, id: \.self) { Text(model.scene.families[$0]).tag($0) }
-                        }.labelsHidden()
-                    }; Toggle("Locked", isOn: model.bind(o.id, \.locked, "Lock", or: false));
-                    Toggle("Hidden", isOn: model.bind(o.id, \.hidden, "Hide", or: false));
-                    Toggle("Show as box", isOn: model.bind(o.id, \.showBox, "Show as Box", or: false));
-                    TextField(
-                        "Web link", text: model.bind(o.id, \.url, "Web Link", or: ""), prompt: Text("https://…")
-                    ).help("Used by the HTML image map")
+                Section2("Place and Size") {
+                    Vec("Position", x(o, \.xf.pos, V3())); Vec("Rotation", x(o, \.xf.rot, V3()));
+                    Vec("Size", x(o, \.xf.scale, V3(1, 1, 1)))
+                    Group {
+                        Menu("Align") { AlignItems(model: model) }; Menu("Flip") { FlipItems(model: model) };
+                        Menu("Reset") { ResetItems(model: model) }
+                    }.asButtons()
                 }
-                Section2("Animation", open: false) {
-                    Row("After last key") {
-                        Picker("After the last key", selection: model.bind(o.id, \.loop, "Loop", or: .once)) {
-                            ForEach(LoopMode.allCases) { Text($0.label).tag($0) }
-                        }.labelsHidden()
-                    }
-                    Button("Make Path From Motion") { model.edit("Make Path") { _ = $0.convertMotionToPath(o.id) } }
-                        .disabled(
-                            !model.scene.timeline.tracks.contains {
-                                $0.object == o.id && $0.keys.kind == .transform && $0.keys.times.count > 1
-                            })
+                kindSection(o)
+                Section {
+                    links(o); display(o); animation(o)
                 }
             }
+        }
+    }
+    private func links(_ o: Object) -> some View {
+        Fold("Links", open: false) {
+            ObjectMenu(model: model, label: "Parent", id: o.parent, not: o.id) { p in
+                model.edit("Link") { $0.reparent(o.id, to: p) }
+            }
+            if o.parent != nil {
+                Row("Follow its") {
+                    HStack(spacing: Space.s) {
+                        Toggle("Move", isOn: model.bind(o.id, \.inheritMove, "Link", or: true));
+                        Toggle("Rotate", isOn: model.bind(o.id, \.inheritRotate, "Link", or: true));
+                        Toggle("Size", isOn: model.bind(o.id, \.inheritScale, "Link", or: true))
+                    }.toggleStyle(.checkbox).fixedSize()
+                }
+            }
+            ObjectMenu(model: model, label: "Look at", id: o.target, not: o.id) { p in
+                model.edit("Track") { $0[o.id]?.target = p }
+            };
+            ObjectMenu(model: model, label: "Follow path", id: o.followPath, not: o.id, only: .path) { p in
+                model.edit("Follow Path") { $0[o.id]?.followPath = p }
+            }
+            if o.followPath != nil {
+                Num("Along path", model.bind(o.id, \.pathPosition, "Path Position", or: 0));
+                Toggle("Turn with path", isOn: model.bind(o.id, \.alignToPath, "Align to Path", or: false))
+            }
+        }
+    }
+    private func display(_ o: Object) -> some View {
+        Fold("Display", open: false) {
+            Row("Family") {
+                Picker("Family", selection: model.bind(o.id, \.family, "Family", or: 0)) {
+                    ForEach(model.scene.families.indices, id: \.self) { Text(model.scene.families[$0]).tag($0) }
+                }.labelsHidden()
+            }; Toggle("Locked", isOn: model.bind(o.id, \.locked, "Lock", or: false));
+            Toggle("Hidden", isOn: model.bind(o.id, \.hidden, "Hide", or: false));
+            Toggle("Show as box", isOn: model.bind(o.id, \.showBox, "Show as Box", or: false));
+            TextField(
+                "Web link", text: model.bind(o.id, \.url, "Web Link", or: ""), prompt: Text("https://…")
+            ).help("Used by the HTML image map")
+        }
+    }
+    private func animation(_ o: Object) -> some View {
+        Fold("Animation", open: false) {
+            Row("After last key") {
+                Picker("After the last key", selection: model.bind(o.id, \.loop, "Loop", or: .once)) {
+                    ForEach(LoopMode.allCases) { Text($0.label).tag($0) }
+                }.labelsHidden()
+            }
+            Button("Make Path From Motion") { model.edit("Make Path") { _ = $0.convertMotionToPath(o.id) } }
+                .disabled(
+                    !model.scene.timeline.tracks.contains {
+                        $0.object == o.id && $0.keys.kind == .transform && $0.keys.times.count > 1
+                    })
         }
     }
     func x<T>(_ o: Object, _ k: WritableKeyPath<Object, T>, _ d: T) -> Binding<T> {
@@ -388,10 +390,8 @@ struct ObjectPanel: View {
             }
         case .terrain:
             Section2("Terrain") {
-                Button("Edit Terrain") { model.open(.terrain) }; Toggle("Solid", isOn: t(o, \.solid, true));
-                Toggle("Smooth", isOn: t(o, \.smooth, true)); Toggle("Mirrored lattice", isOn: t(o, \.lattice, false));
-                Num("Clip below", t(o, \.clipLow, 0)); Num("Clip above", t(o, \.clipHigh, 1));
-                LabeledContent("Heights", value: "\(o.terrain?.n ?? 0) × \(o.terrain?.n ?? 0)")
+                Button("Edit Terrain") { model.open(.terrain) }
+                LabeledContent("Resolution", value: "\(o.terrain?.n ?? 0) × \(o.terrain?.n ?? 0)")
             }
         case .mesh:
             Section2("Mesh") {
@@ -403,7 +403,7 @@ struct ObjectPanel: View {
         case .path:
             Section2("Path") {
                 Toggle("Closed", isOn: model.bind(o.id, \.closed, "Close Path", or: false));
-                HStack {
+                HStack(spacing: Space.s) {
                     Button("Add Point") {
                         model.edit("Add Point") { s in
                             guard var q = s[o.id], let l = q.points.last else { return };
@@ -416,7 +416,7 @@ struct ObjectPanel: View {
                             if ($0[o.id]?.points.count ?? 0) > 2 { $0[o.id]?.points.removeLast() }
                         }
                     }
-                }; Text("Drag the white points in the view.").font(.caption).foregroundStyle(.secondary)
+                }; Text("Drag the white points in the view.").font(.small).foregroundStyle(.secondary)
             }
         case .light:
             if let l = o.light {
@@ -432,7 +432,7 @@ struct ObjectPanel: View {
                     Toggle("Cast shadows", isOn: g(o, \.castShadows, true));
                     if l.v.visible > 0 { Toggle("Shadows inside beam", isOn: g(o, \.volumeShadows, false)) }
                     Row("Gel") {
-                        HStack {
+                        HStack(spacing: Space.s) {
                             if let q = l.gel {
                                 TextureButton(
                                     model: model,
@@ -452,13 +452,7 @@ struct ObjectPanel: View {
         default: EmptyView()
         }
     }
-    func t<T>(_ o: Object, _ k: WritableKeyPath<Terrain, T>, _ d: T) -> Binding<T> {
-        Binding {
-            model.shown[o.id]?.terrain?[keyPath: k] ?? d
-        } set: { v in
-            model.edit("Terrain Setting", live: true) { $0[o.id]?.terrain?[keyPath: k] = v }
-        }
-    }
+
     func g<T>(_ o: Object, _ k: WritableKeyPath<Light, T>, _ d: T) -> Binding<T> {
         Binding {
             model.shown[o.id]?.light?[keyPath: k] ?? d
@@ -498,14 +492,14 @@ struct MaterialPanel: View {
         Group {
             if let o = model.primary {
                 Section {
-                    HStack(spacing: 12) {
-                        Thumb(Thumbs.key(o.material), 76) { [m = o.material, p = model.scene.pictures] in
+                    HStack(spacing: Space.m) {
+                        Thumb(Thumbs.key(o.material), Size.bigTile) { [m = o.material, p = model.scene.pictures] in
                             Stage.material(m, p)
                         };
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: Space.s) {
                             TextField("Name", text: model.bind(o.id, \.material.name, "Rename Material", or: ""))
-                                .textFieldStyle(.roundedBorder).labelsHidden();
-                            HStack {
+                                .labelsHidden();
+                            HStack(spacing: Space.s) {
                                 Button("Edit Material") { model.open(.material) };
                                 Button("Add to Library") { mine.add(o.material.name, o.material) }
                             }
@@ -527,30 +521,31 @@ struct MaterialPanel: View {
             } else {
                 Section { Text("Select an object, then click a material.").foregroundStyle(.secondary) }
             }
-            ForEach(mine.groups, id: \.self) { g in
-                Section2(g) { grid(mine.items.filter { $0.group == g }.map { ($0.value, $0.id) }) }
-            };
-            ForEach(Presets.materials) { g in
-                Section2(g.name, open: g.id == Presets.materials[0].id) { grid(g.items.map { ($0, nil) }) }
-            }
             Section {
-                PresetButtons(model: model, mine: mine)
+                ForEach(mine.groups, id: \.self) { g in
+                    Fold(g) { grid(mine.items.filter { $0.group == g }.map { ($0.value, $0.id) }) }
+                };
+                ForEach(Presets.materials) { g in
+                    Fold(g.name, open: g.id == Presets.materials[0].id) { grid(g.items.map { ($0, nil) }) }
+                }
+            } footer: {
+                Problem(mine: mine)
             }
         }
     }
     func grid(_ l: [(Material, UUID?)]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 60), spacing: 12)], spacing: 14) {
+        LazyVGrid(columns: Tile.columns(Size.tile), spacing: Space.l) {
             ForEach(l.indices, id: \.self) { i in
                 let m = l[i].0;
                 Button {
                     model.setMaterial(m)
                 } label: {
-                    Tile(m.name, Thumbs.key(m), 60, chosen: model.primary?.material == m) { Stage.material(m) }
+                    Tile(m.name, Thumbs.key(m), chosen: model.primary?.material == m) { Stage.material(m) }
                 }.buttonStyle(.plain).disabled(model.selection.isEmpty).help(m.name).contextMenu {
                     if let id = l[i].1 { Button("Delete", role: .destructive) { mine.delete(id) } }
                 }
             }
-        }
+        }.padding(.vertical, Space.xs)
     }
 }
 struct SkyPanel: View {
@@ -559,49 +554,48 @@ struct SkyPanel: View {
         Group {
             Section {
                 TextField("Name", text: model.bind(\.sky.name, "Sky Name"))
-                HStack {
+                HStack(spacing: Space.s) {
                     Button("Randomize", systemImage: "dice") {
                         model.edit("Randomize Sky") { SkyTools.randomize(&$0.sky) }
                     }
                     Button("Add to Library") { mine.add(model.shown.sky.name, model.shown.sky) }
                 }
             }
-            Section2("Library") {
-                if !mine.items.isEmpty { grid(mine.items.map { ($0.value, $0.id) }) }
-                grid(Presets.skies.map { ($0, nil) })
-                PresetButtons(model: model, mine: mine)
+            Section {
+                Fold("Library") {
+                    if !mine.items.isEmpty { grid(mine.items.map { ($0.value, $0.id) }) }
+                    grid(Presets.skies.map { ($0, nil) })
+                }
+            } footer: {
+                Problem(mine: mine)
             }
-            Section2("Sun", open: false) { SkyTools.sun(model) }
-            Section2("Atmosphere", open: false) { SkyTools.air(model) }
-            Section2("Clouds", open: false) { SkyTools.clouds(model) }
-            Section2("Moon and Stars", open: false) { SkyTools.night(model) }
+            Section {
+                Fold("Sun", open: false) { SkyTools.sun(model) }
+                Fold("Atmosphere", open: false) { SkyTools.air(model) }
+                Fold("Clouds", open: false) { SkyTools.clouds(model) }
+                Fold("Moon and Stars", open: false) { SkyTools.night(model) }
+            }
         }
     }
     func grid(_ l: [(Sky, UUID?)]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 10)], spacing: 12) {
+        LazyVGrid(columns: Tile.columns(Size.bigTile), spacing: Space.l) {
             ForEach(l.indices, id: \.self) { i in
                 let k = l[i].0;
                 Button {
                     model.edit("Choose Sky") { $0.sky = k }
                 } label: {
-                    Tile(k.name, "s" + Thumbs.key(k), 76, chosen: model.shown.sky == k) { Stage.sky(k) }
+                    Tile(k.name, "s" + Thumbs.key(k), Size.bigTile, chosen: model.shown.sky == k) { Stage.sky(k) }
                 }.buttonStyle(.plain).contextMenu {
                     if let id = l[i].1 { Button("Delete", role: .destructive) { mine.delete(id) } }
                 }
             }
-        }.padding(.vertical, 6)
+        }.padding(.vertical, Space.xs)
     }
 }
-/// Brings presets in from files, and saves your own to one.
-struct PresetButtons<T: Codable>: View {
-    let model: Model; @ObservedObject var mine: Library<T>
-    var body: some View {
-        HStack {
-            Button("Import Presets…") { Files.importPresets(model) }
-            Button("Export Presets…") { mine.export() }.disabled(mine.items.isEmpty)
-        }.frame(maxWidth: .infinity, alignment: .leading)
-        if let e = mine.error { Text(e).foregroundStyle(.red) }
-    }
+/// What went wrong with the file of a library.
+struct Problem<T: Codable>: View {
+    @ObservedObject var mine: Library<T>
+    var body: some View { if let e = mine.error { Text(e).foregroundStyle(Color.danger) } }
 }
 struct ScenePanel: View {
     @ObservedObject var model: Model
@@ -634,7 +628,7 @@ struct ScenePanel: View {
             }
             Section2("Picture") {
                 Row("Size") {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Space.xs) {
                         TextField(
                             "Width", value: model.bind(\.render.width, "Picture Size"), format: .number.grouping(.never)
                         );
@@ -658,7 +652,7 @@ struct ScenePanel: View {
                         } label: {
                             Image(systemName: "aspectratio")
                         }.fixedSize().help("Common sizes").accessibilityLabel("Common sizes")
-                    }.textFieldStyle(.roundedBorder).labelsHidden()
+                    }.labelsHidden()
                 }
                 Row("Smoothing") {
                     Picker("Smoothing", selection: model.bind(\.render.samples, "Smoothing")) {
@@ -673,27 +667,20 @@ struct ScenePanel: View {
                 Toggle("Gamma correction", isOn: model.bind(\.render.gamma, "Gamma"));
                 Toggle("Dither", isOn: model.bind(\.render.dither, "Dither"))
             }
-            Section2("View Shows", open: false) {
-                Row("Picture") {
-                    Picker("Picture", selection: $model.mode) {
-                        ForEach(RenderMode.allCases) { Text($0.label).tag($0) }
-                    }.labelsHidden()
-                }
-                Toggle("Live rendering", isOn: $model.livePreview); Toggle("Only the selection", isOn: $model.solo)
-            }
-            Section2("Families", open: false) {
-                ForEach(model.scene.families.indices, id: \.self) { i in
-                    HStack {
-                        Circle().fill(familyColors[min(8, i)].color).frame(width: 12, height: 12);
-                        TextField("Family", text: model.bind(\.families[i], "Rename Family")).textFieldStyle(
-                            .roundedBorder);
-                        Button("Select") { model.select { $0.family == i } }
+            Section {
+                Fold("Families", open: false) {
+                    ForEach(model.scene.families.indices, id: \.self) { i in
+                        HStack(spacing: Space.s) {
+                            Circle().fill(familyColors[min(8, i)].color).frame(width: Space.m, height: Space.m);
+                            TextField("Family", text: model.bind(\.families[i], "Rename Family")).labelsHidden()
+                            Button("Select") { model.select { $0.family == i } }
+                        }
                     }
                 }
-            }
-            Section2("Contents", open: false) {
-                contents
-                Button("Picture Library") { model.open(.pictures) }
+                Fold("Contents", open: false) {
+                    contents
+                    Button("Picture Library") { model.open(.pictures) }
+                }
             }
         }
     }
@@ -720,11 +707,11 @@ struct ObjectLibrary: View {
     @ObservedObject var model: Model; @ObservedObject private var mine = Libraries.objects
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: Space.m) {
                 if !mine.items.isEmpty {
                     ForEach(mine.groups, id: \.self) { g in
-                        Text(g).font(.headline);
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 12)], spacing: 14) {
+                        Text(g).font(.heading);
+                        LazyVGrid(columns: Tile.columns(Size.bigTile), spacing: Space.l) {
                             ForEach(mine.items.filter { $0.group == g }) { i in
                                 cell(i.name, "o\(i.id)") { i.value }.contextMenu {
                                     Button("Delete", role: .destructive) { mine.delete(i.id) }
@@ -734,24 +721,22 @@ struct ObjectLibrary: View {
                     }
                 }
                 ForEach(Presets.objects) { g in
-                    Text(g.name).font(.headline);
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 12)], spacing: 14) {
+                    Text(g.name).font(.heading);
+                    LazyVGrid(columns: Tile.columns(Size.bigTile), spacing: Space.l) {
                         ForEach(g.items.indices, id: \.self) { i in
                             let it = g.items[i]; cell(it.name, "p\(it.name)") { it.make(1) }
                         }
                     }
                 }
-                HStack {
-                    Button("Add Selection") {
-                        model.copy();
-                        if let d = NSPasteboard.general.data(forType: Model.clip), let s = try? Scene.load(d) {
-                            mine.add(model.primary?.name ?? "Object", s)
-                        }
-                    }.disabled(model.selection.isEmpty)
-                    PresetButtons(model: model, mine: mine)
-                }
-            }.padding()
-        }.frame(width: 460, height: 460)
+                Button("Add Selection") {
+                    model.copy();
+                    if let d = NSPasteboard.general.data(forType: Model.clip), let s = try? Scene.load(d) {
+                        mine.add(model.primary?.name ?? "Object", s)
+                    }
+                }.disabled(model.selection.isEmpty)
+                Problem(mine: mine)
+            }.padding(Space.l)
+        }.frame(width: Size.sheet, height: Size.sheet)
     }
     func cell(_ n: String, _ key: String, _ s: @escaping () -> Scene) -> some View {
         Button {
@@ -761,7 +746,7 @@ struct ObjectLibrary: View {
                 model.insert(s(), n)
             }
         } label: {
-            Tile(n, key, 80) { Stage.object(s()) }
+            Tile(n, key, Size.bigTile) { Stage.object(s()) }
         }.buttonStyle(.plain).help("Add \(n)")
     }
 }
@@ -778,34 +763,26 @@ struct TransportBar: View {
         ).sorted()
     }
     var body: some View {
-        // the ends of the bar go first when there is little room
+        // the least used parts go first when there is little room
         ViewThatFits(in: .horizontal) {
-            bar(full: true); bar(full: false)
-        }.buttonStyle(.borderless).padding(.horizontal, Size.margin).frame(height: Size.bar)
+            bar(2); bar(1); bar(0)
+        }.padding(.horizontal, Space.l).frame(height: Size.bar)
     }
-    private func button(_ t: String, _ i: String, _ act: @escaping () -> Void) -> some View {
-        Button(t, systemImage: i, action: act).labelStyle(.iconOnly).frame(width: 26, height: 24).help(t)
-    }
-    private func bar(full: Bool) -> some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 2) {
-                if full { button("Go to Start", "backward.end.fill") { model.setTime(0) } }
-                button("Previous Key", "backward.frame.fill") {
-                    model.setTime(keys.last { $0 < model.time - 1e-4 } ?? 0)
-                }
-                button(model.playing ? "Pause" : "Play", model.playing ? "pause.fill" : "play.fill") { model.play() }
-                    .imageScale(.large)
-                button("Next Key", "forward.frame.fill") {
+    private func bar(_ room: Int) -> some View {
+        HStack(spacing: Space.m) {
+            IconButton(model.playing ? "Pause" : "Play", model.playing ? "pause.fill" : "play.fill") { model.play() }
+            HStack(spacing: 0) {
+                IconButton("Previous Key", "chevron.left") { model.setTime(keys.last { $0 < model.time - 1e-4 } ?? 0) }
+                IconButton("Add Key", "diamond.fill") { model.addKey() }.foregroundStyle(Color.keyframe).help(
+                    "Remember the selection here, or the camera and sky when nothing is selected (⌥⌘K)")
+                IconButton("Next Key", "chevron.right") {
                     model.setTime(keys.first { $0 > model.time + 1e-4 } ?? model.scene.timeline.duration)
                 }
-                if full {
-                    button("Go to End", "forward.end.fill") { model.setTime(model.scene.timeline.duration) }
-                }
             }
-            track.frame(minWidth: full ? 160 : 60)
-            HStack(spacing: 4) {
-                Text(String(format: "%.2f", model.time)).monospacedDigit().frame(width: 44, alignment: .trailing);
-                Text("of").foregroundStyle(.secondary);
+            Text(String(format: "%.2f", model.time)).monospacedDigit().fixedSize()
+                .frame(minWidth: 40, alignment: .trailing).accessibilityLabel("Current time")
+            track.frame(minWidth: room > 0 ? 160 : 64)
+            HStack(spacing: Space.xs) {
                 TextField(
                     "Length",
                     value: Binding {
@@ -813,36 +790,33 @@ struct TransportBar: View {
                     } set: { v in
                         model.edit("Length") { $0.timeline.duration = max(0.1, min(3600, v)) }
                     }, format: .number.precision(.fractionLength(0...2))
-                ).frame(width: 44).textFieldStyle(.roundedBorder).labelsHidden().accessibilityLabel("Length in seconds")
+                ).frame(width: Size.axis).textFieldStyle(.roundedBorder).labelsHidden().help("Length of the animation")
+                    .accessibilityLabel("Length in seconds")
                 Text("s").foregroundStyle(.secondary)
             }
-            button("Add Key", "diamond.fill") { model.addKey() }.help(
-                "Remember the selection here, or the camera and sky when nothing is selected (⌥⌘K)");
-            if full {
+            if room > 0 {
                 Toggle("Auto Key", isOn: $model.autoKey).toggleStyle(.checkbox).fixedSize()
                     .help("Add a key after every change")
             }
-            if shortcut {
-                button("Motion Editor", "point.topleft.down.to.point.bottomright.curvepath") { model.open(.motion) }
-            }
+            if shortcut, room > 1 { Button("Motion Editor") { model.open(.motion) } }
         }
     }
     private var track: some View {
         GeometryReader { g in
             let d = max(0.01, model.scene.timeline.duration);
             ZStack(alignment: .leading) {
-                Capsule().fill(.quaternary).frame(height: 6);
+                Capsule().fill(.quaternary).frame(height: Space.xs);
                 ForEach(keys, id: \.self) { k in
-                    Rectangle().fill(.orange).frame(width: 7, height: 7).rotationEffect(.degrees(45)).position(
-                        x: g.size.width * k / d, y: g.size.height / 2)
+                    Rectangle().fill(Color.keyframe).frame(width: Size.mark, height: Size.mark)
+                        .rotationEffect(.degrees(45)).position(x: g.size.width * k / d, y: g.size.height / 2)
                 };
-                Capsule().fill(hold.holds ? Color.yellow : .accentColor).frame(width: 4, height: 18).position(
-                    x: g.size.width * min(1, model.time / d), y: g.size.height / 2)
+                Capsule().fill(hold.holds ? Color.guide : .accentColor).frame(width: Space.xs, height: Space.l)
+                    .position(x: g.size.width * min(1, model.time / d), y: g.size.height / 2)
             }.contentShape(Rectangle()).gesture(
                 DragGesture(minimumDistance: 0).onChanged {
                     model.setTime(hold.time(at: $0.location.x, g.size.width, d, [0, d] + keys, on: model.magnet))
                 }.onEnded { _ in hold = TimeMagnet() })
-        }.frame(height: 28).accessibilityRepresentation {
+        }.frame(height: Size.control).accessibilityRepresentation {
             Slider(
                 value: Binding {
                     model.time

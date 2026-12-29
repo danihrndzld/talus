@@ -16,10 +16,14 @@
                 NSApp.postEvent(e, atStart: false)
             }; try? await Task.sleep(for: .seconds(s))
         }
+        /// While the screen is locked, the window server draws no windows and panels do not slide.
+        static var locked: Bool {
+            (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
+        }
         static func shot(_ w: NSWindow?, _ url: URL) {
             // what the window server shows, which includes glass and other effects that views do not draw themselves
             typealias Take = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
-            if let w, let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
+            if !locked, let w, let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"),
                 let im = unsafeBitCast(f, to: Take.self)(.null, 8, UInt32(w.windowNumber), 1)?.takeRetainedValue(),
                 im.width > 100
             {
@@ -119,7 +123,8 @@
         }
         /// Orbit, zoom, pan, history, the lock and the camera, with real events.
         static func navigating(_ m: Model, _ w: NSWindow, _ v: ViewportView, _ dir: URL, _ ball: UUID) async {
-            m.viewKind = .camera; m.display = .both; m.selection = [ball]; m.cameraFollows = false; await wait(0.5);
+            m.viewKind = .camera; m.display = .both; m.selection = [ball]; m.cameraFollows = false;
+            Prefs.d.removeObject(forKey: "hintsLeft"); m.moves = 0; m.hints = true; await wait(0.5);
             let cam = m.scene.camera.v, keys = m.scene.timeline, top = m.shown[ball]!,
                 spot = top.xf.pos + V3(0, 0, -top.xf.scale.z / 2)
             ;
@@ -141,6 +146,7 @@
             Prefs.d.set(true, forKey: "fingersPan"); let yaw = m.eye.yaw, pos = m.eye.pos;
             scroll(v, at()!, 30, 0, fine: true); Prefs.d.removeObject(forKey: "fingersPan");
             check(m.eye.yaw == yaw && m.eye.pos != pos, "two fingers pan when the setting says so"); await wait(0.4);
+            check(!m.hints, "the hints leave after three moves");
             m.zoom(0.2); await wait(0.4); let three = m.eye; m.selection = [ball]; m.frame();
             check(await until(2) { !m.moving } && m.eye != three, "F frames the sphere"); let framed = m.eye;
             m.back(); check(await until(2) { m.eye == three }, "⌘[ goes back"); await wait(0.3); m.forward();
@@ -335,10 +341,14 @@
                 shot(k, dir.appendingPathComponent("17-shortcuts.png")); k.close()
             }
             m.note = Note("Saved"); check(await until(5) { m.note == nil }, "a success message fades");
-            m.inspector = false; m.sidebar = false; await wait(1.2);
-            check(
-                v.window != nil && v.bounds.width > w.contentView!.bounds.width - 20,
-                "the panels hide and the view fills the window");
+            m.inspector = false; m.sidebar = false;
+            let filled = await until(5) { v.window != nil && v.bounds.width > w.contentView!.bounds.width - 20 }
+            if locked {
+                print("note the screen is locked, so nobody checked that the panels hide")
+            } else {
+                check(filled, "the panels hide and the view fills the window")
+            }
+            await wait(0.5);
             shot(w, dir.appendingPathComponent("16-no-panels.png")); m.inspector = true; m.sidebar = true;
             await wait(1);
             check(find(w.contentView) === v, "the view survives hiding the panels");
@@ -501,13 +511,17 @@
             m.tab = .object; m.viewKind = .camera; m.display = .both
             m.createStone(); let stone = m.selection.first!
             for (e, s) in [
-                (Editor.terrain, land), (.material, ball), (.mesh, stone), (.motion, cube), (.pictures, ball),
+                (Editor.terrain, land), (.material, land), (.mesh, stone), (.motion, cube), (.pictures, ball),
             ] {
                 m.selection = [s]; m.open(e); await wait(e == .material ? 3 : 1.8);
                 check(m.editors[e]?.isVisible == true, "\(e.rawValue) opens");
                 shot(m.editors[e], dir.appendingPathComponent("editor-\(e).png"))
             }
             await editing(m, land); m.closeEditors(); check(m.editors.isEmpty, "the editors close")
+            let lab = NSWindow(
+                contentViewController: NSHostingController(
+                    rootView: TextureLab(model: m, texture: .constant(Presets.textures[0].items[1]))));
+            lab.orderBack(nil); await wait(1.5); shot(lab, dir.appendingPathComponent("sheet-texture.png")); lab.close()
             m.selection = [ball]
             for l in Sheet.allCases {
                 m.sheet = l; await wait(1.8); check(w.attachedSheet != nil, "\(l.rawValue) opens");

@@ -123,6 +123,17 @@ struct ConvertItems: View {
         }
     }
 }
+/// The user's own presets, each kind to a file. The panels show them, and this saves them.
+struct ExportItems: View {
+    @ObservedObject private var materials = Libraries.materials
+    @ObservedObject private var skies = Libraries.skies
+    @ObservedObject private var objects = Libraries.objects
+    var body: some View {
+        Button("Materials…") { materials.export() }.disabled(materials.items.isEmpty)
+        Button("Skies…") { skies.export() }.disabled(skies.items.isEmpty)
+        Button("Objects…") { objects.export() }.disabled(objects.items.isEmpty)
+    }
+}
 /// The view, how it is drawn, and the saved views.
 struct ViewItems: View {
     @ObservedObject var model: Model
@@ -152,6 +163,11 @@ struct DisplayItems: View {
         Picker("Display", selection: $model.display) {
             ForEach(Display.allCases) { Text($0.rawValue).tag($0) }
         }.pickerStyle(.inline)
+        Picker("Picture Shows", selection: $model.mode) {
+            ForEach(RenderMode.allCases) { Text($0.label).tag($0) }
+        }.pickerStyle(.menu)
+        Toggle("Live Rendering", isOn: $model.livePreview)
+        Toggle("Only the Selection", isOn: $model.solo)
     }
 }
 struct ToolItems: View {

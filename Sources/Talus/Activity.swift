@@ -296,7 +296,7 @@ final class RenderRun: ObservableObject {
                 })
         } else if sample < total {
             model?.note = Note(
-                sample == 0 ? "Stopped before the first pass" : "Stopped after pass \(sample) of \(total)",
+                sample == 0 ? "Stopped before the first pass" : "Stopped after pass \(sample) of \(total)", .notice,
                 action: canResume ? ("Resume", { [weak self] in self?.resume() }) : nil)
         }
     }
