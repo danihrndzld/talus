@@ -70,7 +70,11 @@ final class Model: ReferenceFileDocument {
         guard let d = c.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) };
         let s = try Scene.load(d); scene = s; shown = s.at(0); run.model = self; resetDirector()
     }
-    func snapshot(contentType: UTType) throws -> Scene { lastEdit = ("", .distantPast); return scene }  // a later edit must mark the document changed again
+    /// Forgets the last edit, because a later edit must mark the document changed again.
+    func snapshot(contentType: UTType) throws -> Scene {
+        lastEdit = ("", .distantPast)
+        return scene
+    }
     func fileWrapper(snapshot: Scene, configuration: WriteConfiguration) throws -> FileWrapper {
         FileWrapper(regularFileWithContents: try snapshot.data())
     }

@@ -5,14 +5,43 @@ on:
   pull_request:
 permissions:
   contents: read
+# A new push replaces the run of the previous one, except on main.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+env:
+  # Scribbling over freed memory makes use-after-free bugs fail every time.
+  MallocScribble: 1
 jobs:
-  build:
+  tests:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - run: swift build
-      # Scribbling over freed memory makes use-after-free bugs fail every time.
-      - run: swift test
-        env:
-          MallocScribble: 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Format
+        run: swift format lint --strict --recursive Sources Tests Package.swift
+      - name: Build
+        run: swift build --build-tests --enable-code-coverage
+      - name: Unit tests
+        run: swift test --skip-build --enable-code-coverage --filter UnitTests
+        timeout-minutes: 1
+      - name: All tests, with files and the GPU
+        run: swift test --skip-build --enable-code-coverage
+        timeout-minutes: 5
+      - name: Coverage floor
+        run: scripts/check-coverage.sh
+  window:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        run: swift build
+      - name: Drive the window
+        run: scripts/check-window.sh "$RUNNER_TEMP/window"
+        timeout-minutes: 8
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: failure()
+        with:
+          name: window-pictures
+          path: ${{ runner.temp }}/window

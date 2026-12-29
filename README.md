@@ -97,7 +97,7 @@ open dist/Talus.app
 `swift test --filter UnitTests` runs the fast tests, and `swift test` runs all of them. The integration tests need a GPU. This command also checks the whole window, without showing it, and saves pictures of it:
 
 ```sh
-swift build && .build/debug/Talus --self-check /tmp/talus-check
+scripts/check-window.sh /tmp/talus-check
 ```
 
 | Folder | Contents |

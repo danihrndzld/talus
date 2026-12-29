@@ -17,4 +17,18 @@ final class BytesTests: XCTestCase {
         XCTAssertEqual([sut.little16(7), sut.big16(7), sut.little32(8), sut.big32(8)], [0, 0, 0, 0])
         XCTAssertEqual(sut.tag(5), "")
     }
+    func testAFileWithPolygonsGivesTrianglesFromTheFirstCorner() {
+        var sut = Mesh()
+
+        sut.addPolygon([10, 11, 12, 13, 14])
+
+        XCTAssertEqual(sut.triangles, [10, 11, 12, 10, 12, 13, 10, 13, 14])
+    }
+    func testTwoCornersAreNotAPolygon() {
+        var sut = Mesh()
+
+        sut.addPolygon([10, 11])
+
+        XCTAssertEqual(sut.triangles, [])
+    }
 }
