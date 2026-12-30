@@ -453,14 +453,18 @@ static float most(float3 w){ return max3(w.x,w.y,w.z); }
 constant int DEEP=6, LONG=40;           // rays that can wait in a path, and the most a path follows
 struct Ray { packed_float3 o,d,w; int depth; };
 struct Path { packed_float3 sum; int waiting, bounces; uint pixel, sample, seed; float jit; };
-struct Kept { Path path; Ray wait[DEEP]; };
+// Job rounds the path count up to a multiple of 64. Neighbouring threads read neighbouring paths and rays at the same depth.
+constant uint LANES=64;
+struct Kept { Path path[LANES]; Ray wait[DEEP*LANES]; };
+#define PATH(i) paths[(i)/LANES].path[(i)%LANES]
+#define WAIT(i) (paths[(i)/LANES].wait+(i)%LANES)
 struct Seen { Ray ray; float t; packed_float3 n,g; packed_float2 uv; uint obj, matObj, what; };  // what the ray of this round hit
 struct Lit { packed_float3 n,dif,spc; float gl, cloud; uint recv; };                             // what the light of the sun and the lights becomes there
 struct Dim { packed_float3 o,d,add; float far; uint self, path; };                               // light on its way to a path, if nothing stands between
-static_assert(sizeof(Kept)==276&&sizeof(Seen)==88&&sizeof(Lit)==48&&sizeof(Dim)==48,"PathMemory.swift reserves this much for each path");
+static_assert(sizeof(Kept)==276*LANES&&sizeof(Seen)==88&&sizeof(Lit)==48&&sizeof(Dim)==48,"PathMemory.swift reserves this much for each path");
 enum { NOTHING=0, BACK, FRONT };
 constant uint NONE=~0u;
-static void push(thread Path& a, device Ray* wait, float3 o, float3 d, float3 w, int depth){ Ray r; r.o=o; r.d=d; r.w=w; r.depth=depth; wait[a.waiting++]=r; }
+static void push(thread Path& a, device Ray* wait, float3 o, float3 d, float3 w, int depth){ Ray r; r.o=o; r.d=d; r.w=w; r.depth=depth; wait[a.waiting++*LANES]=r; }
 
 struct Chunk { uint4 region, work; };       // Job.swift: x, y, width, height in pixels | rays to start, bounces for each thread, 1 = take the pixels from the list, 1 = also add up the odd samples
 constant uint B=8;                          // pixels next to each other do similar work, so the picture goes in blocks of B by B
@@ -497,17 +501,18 @@ static uint enter(device atomic_uint* q, bool in){
 #define LINE(name,path,in) { bool in_=in; uint at_=enter(QUEUE(name),in_); if(in_) lists[name*pass.z+at_]=path; }
 #define PICK(name) if(gid>=atomic_load_explicit(QUEUE(name)+3,memory_order_relaxed)) return; uint i=lists[name*pass.z+gid]; SCENE
 #define SEE(name) PICK(name); Seen k=seen[i]; float3 ro=k.ray.o, rd=k.ray.d, rw=k.ray.w
-static void give(device Kept& k, float3 c){ k.path.sum=float3(k.path.sum)+c; }
+static void give(device Path& k, float3 c){ k.sum=float3(k.sum)+c; }
 
 // Takes the next ray of every path. When a path ends, its thread adds it to the picture and starts the next one, so none waits for the longest path.
 kernel void aim(ARGS, device const uint* list [[buffer(14)]], device float4* odd [[buffer(15)]], device atomic_uint* next [[buffer(16)]], device const Kept* from [[buffer(17)]]){
-    device Kept& k=paths[gid]; Ray r; bool idle=true, on=false; // pass: pixels, paths that the last submission left, paths, round
-    if(pass.w||gid<pass.y){ bool moved=!pass.w; int n=moved? from[gid].path.waiting : k.path.waiting, b=moved? from[gid].path.bounces : k.path.bounces; idle=(moved? from[gid].path.pixel : k.path.pixel)==NONE;
-        if(!idle&&(n==0||b>=LONG)){ Path a=moved?from[gid].path:k.path; keep(u,c,accum,odd,a); idle=true; }
-        if(!idle){ on=true; n--; r=moved? from[gid].wait[n] : k.wait[n]; if(moved){ k.path=from[gid].path; for(int i=0;i<n;i++) k.wait[i]=from[gid].wait[i]; } k.path.waiting=n; k.path.bounces=b+1; } }
+    device Path& k=PATH(gid); device const Path& old=from[gid/LANES].path[gid%LANES]; Ray r; bool idle=true, on=false; // pass: pixels, paths that the last submission left, paths, round
+    if(pass.w||gid<pass.y){ bool moved=!pass.w; int n=moved? old.waiting : k.waiting, b=moved? old.bounces : k.bounces; idle=(moved? old.pixel : k.pixel)==NONE;
+        if(!idle&&(n==0||b>=LONG)){ Path a=moved?old:k; keep(u,c,accum,odd,a); idle=true; }
+        if(!idle){ device Ray* wait=WAIT(gid); device const Ray* prev=from[gid/LANES].wait+gid%LANES;
+            on=true; n--; r=moved? prev[n*LANES] : wait[n*LANES]; if(moved){ k=old; for(int i=0;i<n;i++) wait[i*LANES]=prev[i*LANES]; } k.waiting=n; k.bounces=b+1; } }
     uint n=simd_sum(uint(idle));
     if(n){ uint first=0; if(simd_is_first()) first=atomic_fetch_add_explicit(next,n,memory_order_relaxed); first=simd_broadcast_first(first)+simd_prefix_exclusive_sum(uint(idle));
-        if(idle){ Path a; if(first<c.work.x&&start(u,c,pass.x,list,first,a,r)){ on=true; a.bounces=1; k.path=a; } else k.path.pixel=NONE; } }
+        if(idle){ Path a; if(first<c.work.x&&start(u,c,pass.x,list,first,a,r)){ on=true; a.bounces=1; k=a; } else k.pixel=NONE; } }
     if(on) seen[gid].ray=r;
     if(simd_any(on)&&simd_is_first()) atomic_store_explicit(next+1,1,memory_order_relaxed);
     LINE(RAYS,gid,on);
@@ -517,7 +522,7 @@ kernel void trace(ARGS){
     PICK(RAYS); Ray k=seen[i].ray; float3 o=k.o, d=k.d; Near q; bool f=closest(s,o,d,0,FAR,SEEN,q), mist=false, on=u.flags.x==0;
     if(!on){ // the masks and maps: what the camera sees, without light
         uint mode=u.flags.x, id=f?as_type<uint>(obj[q.obj*OBJ+9].w):0; float y=o.y+d.y*(f?q.t:0); bool sel=f&&(as_type<uint4>(obj[q.obj*OBJ+6]).w&O_SEL);
-        give(paths[i],mode==1? float3(sel?1:0) : mode==2? float3(f?saturate(q.t/u.persp.w):1) : mode==3? float3(f?saturate((y-u.world.y)/(u.world.x-u.world.y)):0) : float3(f?float(id):0,f?q.t:-1,y)); }
+        give(PATH(i),mode==1? float3(sel?1:0) : mode==2? float3(f?saturate(q.t/u.persp.w):1) : mode==3? float3(f?saturate((y-u.world.y)/(u.world.x-u.world.y)):0) : float3(f?float(id):0,f?q.t:-1,y)); }
     else if(f){ Hit h=look(s,q,o,d); Seen e; e.ray=k; e.t=h.t; e.n=h.n; e.g=h.g; e.uv=h.uv; e.obj=h.obj; e.matObj=h.matObj; e.what=h.front?FRONT:BACK; seen[i]=e;
         mist=HAS(P_VOLUMES)&&!(u.flags.y&F_NOTEX)&&as_type<uint4>(mat[as_type<uint4>(obj[h.matObj*OBJ+6]).y*MAT+12]).z; }
     else seen[i].what=NOTHING;
@@ -525,27 +530,27 @@ kernel void trace(ARGS){
 }
 // The light that the air scatters on the way: the beams of the lights and the sun in a hazy world.
 kernel void beams(ARGS){
-    SEE(RAYS); float3 c0=0; float jit=paths[i].path.jit; bool f=k.what!=NOTHING;
+    SEE(RAYS); float3 c0=0; float jit=PATH(i).jit; bool f=k.what!=NOTHING;
     if(HAS(P_BEAMS)&&u.counts.z) c0+=rw*visibleLights(s,ro,rd,f?k.t:3000.0,jit);
     if(HAS(P_HAZYSUN)&&u.moon.w>0){ float T=min(f?k.t:800.0,800.0); int N=24; float dt=T/N; float a=0; for(int j=0;j<N;j++){ float3 p=ro+rd*(j+jit)*dt; a+=shadowRay(s,p,u.sunDir.xyz,FAR,~0u).x*cloudShadow(s,p); }
         float e=1-exp(-T*u.moon.w*.004); c0+=rw*e*(a/N)*u.sunCol.xyz*(.25+.6*pow(max(dot(rd,u.sunDir.xyz),0.0),6.0)); seen[i].ray.w=rw*(1-e*.75); }
-    give(paths[i],c0);
+    give(PATH(i),c0);
 }
 // Clouds, smoke and other materials that fill an object. The ray goes through them in small steps.
 kernel void mist(ARGS){
-    SEE(MISTS); Path a=paths[i].path; device Ray* wait=paths[i].wait; float jit=a.jit; bool front=k.what==FRONT; float3 c0=0, p=ro+rd*k.t, n=float3(k.n); if(dot(n,rd)>=0) n=-n;
+    SEE(MISTS); Path a=PATH(i); device Ray* wait=WAIT(i); float jit=a.jit; bool front=k.what==FRONT; float3 c0=0, p=ro+rd*k.t, n=float3(k.n); if(dot(n,rd)>=0) n=-n;
     Mat m=material(s,k.matObj,p,n,k.uv,rd,k.t,true,false); float eps=max(3e-4,k.t*2e-5);
     float t0=front?k.t:0,t1=k.t; Near e; if(front) t1=hitObj(s,k.obj,ro,rd,k.t+eps,FAR,false,e)?e.t:k.t; t1=min(t1,t0+4000); int N=int(clamp(12+m.quality*84,12.0,96.0)); float dt=(t1-t0)/N; float3 T=1,acc=0; Near in; bool block=closest(s,ro+rd*(t0+eps),rd,0,t1-t0-2*eps,SEEN,in)&&in.obj!=k.obj; float lim=block?t0+in.t:t1; device const float4* ob=s.obj+k.obj*OBJ;
     for(int j=0;j<N;j++){ float t=t0+(j+jit)*dt; if(t>lim) break; float3 q=ro+rd*t; Mat v=material(s,k.matObj,q,float3(0,1,0),k.uv,rd,t,false,false); float den=v.dens; float3 lp=rows(ob,q); if(m.edge>0){ float ed=as_type<uint4>(ob[6]).x>=K_PLANE? 1-abs(lp.y)*2 : 1-2*length(lp)*(as_type<uint4>(ob[6]).x==K_CUBE?.8:1.0); den*=smoothstep(0.0,m.edge+1e-3,ed); } if(m.mods&M_VALT) den*=saturate(.5-lp.y); if(m.mods&M_VDIST) den*=exp(-t*.004); den=max(den-(m.fuzzy<0?-m.fuzzy:0),0.0)*mix(3.0,1.0,saturate(m.fuzzy)); if(den<=0) continue;
         float3 lc; if(m.mode==0) lc=v.dc; else { float3 sh=(m.mods&M_RECV)?shadowRay(s,q,u.sunDir.xyz,FAR,(m.mods&M_SELF)?~0u:k.obj):1; lc=v.dc*(u.sunCol.xyz*u.sunDir.w*sh*smoothstep(-.03,.1,u.sunDir.y)*(m.mode==1?.9*v.diff:1.2)+(m.mode==1?u.ambient.xyz*(.25+v.amb*.5):0)); for(uint w=0;w<u.counts.z;w++){ float3 L; float D; float3 q2=lightAt(s,w,q,L,D); if(max3(q2.x,q2.y,q2.z)>.004) lc+=v.dc*q2*((m.mods&M_RECV)?shadowRay(s,q,L,D,k.obj):1); } }
         float3 e2=exp(-den*dt); acc+=T*(1-e2)*lc; if(!(m.mods&M_ADD)) T*=e2; if(T.x<.01) break; }
-    c0+=rw*acc; if(T.x>.01) push(a,wait,ro+rd*(block?lim-eps:t1+eps),rd,rw*T,k.ray.depth); a.sum=float3(a.sum)+c0; paths[i].path=a;
+    c0+=rw*acc; if(T.x>.01) push(a,wait,ro+rd*(block?lim-eps:t1+eps),rd,rw*T,k.ray.depth); a.sum=float3(a.sum)+c0; PATH(i)=a;
 }
 // Rays that leave the scene.
-kernel void outside(ARGS){ SEE(MISSES); Air air=atmosphere(s,ro,rd,2e4,true); give(paths[i],rw*(sky(s,ro,rd,true)*air.keep+air.add)); }
+kernel void outside(ARGS){ SEE(MISSES); Air air=atmosphere(s,ro,rd,2e4,true); give(PATH(i),rw*(sky(s,ro,rd,true)*air.keep+air.add)); }
 // The material where a ray hits: its own colour, how it takes light, and the rays that go on from there.
 kernel void paint(ARGS){
-    SEE(HITS); Path a=paths[i].path; device Ray* wait=paths[i].wait; float3 c0=0, hn=k.n, p=ro+rd*k.t, n=dot(hn,rd)<0?hn:-hn; int depth=k.ray.depth; float eps=max(3e-4,k.t*2e-5); bool bright=false;
+    SEE(HITS); Path a=PATH(i); device Ray* wait=WAIT(i); float3 c0=0, hn=k.n, p=ro+rd*k.t, n=dot(hn,rd)<0?hn:-hn; int depth=k.ray.depth; float eps=max(3e-4,k.t*2e-5); bool bright=false;
     Mat m=material(s,k.matObj,p,n,k.uv,rd,k.t,true,false); float tr=saturate(m.trans);
     if(m.mode==1&&tr>.985) push(a,wait,p+rd*eps,rd,rw,depth);
     else {
@@ -564,7 +569,7 @@ kernel void paint(ARGS){
             if(back>0&&on>0&&back+on<SPLIT){ float q=back/(back+on); a.seed=hash(a.seed); if(a.seed*UNIT<q){ wr/=q; on=0; } else { wt/=1-q; back=0; } }
             if(back>0){ float3 rr=reflect(rd,m.n); if(dot(rr,n)<.001) rr=normalize(rr+n*(.002-dot(rr,n))); if(back<FAINT||a.waiting==DEEP) c0+=wr*dome(u,rr)*.5; else push(a,wait,p+n*eps,rr,wr,depth+1); }
             if(on>0){ float3 rr=rd; if(!add&&m.mode==0&&m.ior!=1){ float eta=k.what==FRONT?1/m.ior:m.ior; rr=refract(rd,m.n,eta); if(dot(rr,rr)<.5) rr=reflect(rd,m.n); } if(on<FAINT||a.waiting==DEEP) c0+=wt*dome(u,rr)*.5; else push(a,wait,p+rr*eps,normalize(rr),wt,depth+(rr.x==rd.x&&rr.y==rd.y?0:1)); } } }
-    a.sum=float3(a.sum)+c0; paths[i].path=a; LINE(LITS,i,bright);
+    a.sum=float3(a.sum)+c0; PATH(i)=a; LINE(LITS,i,bright);
 }
 // The shadow of the clouds of the sky.
 kernel void cover(ARGS){ SEE(LITS); if(dot(float3(lit[i].n),u.sunDir.xyz)>0) lit[i].cloud=cloudShadow(s,ro+rd*k.t); }
@@ -573,16 +578,16 @@ kernel void lamp(ARGS){
     SEE(LITS); Lit m=lit[i]; float3 p=ro+rd*k.t, n=m.n, g=k.g, L, lc, add=0; if(dot(g,rd)>=0) g=-g; float D=FAR; bool sky_=which<0, cast_=m.recv&&(u.flags.y&F_SHADOWS);
     if(sky_){ L=which==-1?u.moonDir.xyz:u.sunDir.xyz; lc=which==-1?float3(.5,.6,.85)*(.05+.2*(1-abs(1-2*u.moonDir.w)))*(1-smoothstep(-.1,.2,u.sunDir.y))*smoothstep(0.0,.1,u.moonDir.y):u.sunCol.xyz*u.sunDir.w*smoothstep(-.03,.06,u.sunDir.y); }
     else { lc=lightAt(s,which,p,L,D); cast_=cast_&&light[which*LIGHT+5].w>0; }
-    float nl=dot(n,L); if(most(lc)>=(sky_?.001:.002)&&nl>0&&!(sky_&&dot(g,L)<=0)){ add=lc*(m.dif*nl+m.spc*pow(saturate(dot(n,normalize(L-rd))),m.gl)); if(which==-2) add*=m.cloud; float shade=cast_?(sky_?u.ambient.w:1):0; if(shade<1) give(paths[i],add*(1-shade)); add*=shade; }
+    float nl=dot(n,L); if(most(lc)>=(sky_?.001:.002)&&nl>0&&!(sky_&&dot(g,L)<=0)){ add=lc*(m.dif*nl+m.spc*pow(saturate(dot(n,normalize(L-rd))),m.gl)); if(which==-2) add*=m.cloud; float shade=cast_?(sky_?u.ambient.w:1):0; if(shade<1) give(PATH(i),add*(1-shade)); add*=shade; }
     bool in=most(add)>1e-4; uint at=enter(QUEUE(SHADOWS),in); if(in){ Dim q; q.o=p+g*max(2e-4,length(p-u.camPos.xyz)*3e-5); q.d=L; q.add=add; q.far=D; q.self=k.obj; q.path=i; dims[at]=q; }
 }
 // The light that nothing solid stops.
 kernel void shadow(ARGS){
     if(gid>=atomic_load_explicit(QUEUE(SHADOWS)+3,memory_order_relaxed)) return; SCENE; device const Dim& q=dims[gid]; Near h; bool open=!closest(s,q.o,q.d,0,q.far,BLOCKER,h);
-    if(HAS(P_CLEAR)) LINE(TINTS,gid,open) else if(open) give(paths[q.path],q.add);
+    if(HAS(P_CLEAR)) LINE(TINTS,gid,open) else if(open) give(PATH(q.path),q.add);
 }
 // The light that goes through clear objects.
-kernel void tint(ARGS){ PICK(TINTS); Dim q=dims[i]; give(paths[q.path],float3(q.add)*filtered(s,q.o,q.d,q.far,q.self)); }
+kernel void tint(ARGS){ PICK(TINTS); Dim q=dims[i]; give(PATH(q.path),float3(q.add)*filtered(s,q.o,q.d,q.far,q.self)); }
 static float3 shown(constant U& u, float3 c){ if(u.flags.x==0&&(u.flags.y&F_GAMMA)) c=pow(max(c,0.0),float3(1/1.25)); return c; }
 // How far the picture of the odd samples is from the picture of the even ones. The mean of both is closer to the final colour than half of that.
 static float doubt(constant U& u, device const float4* accum, device const float4* odd, uint2 p){
