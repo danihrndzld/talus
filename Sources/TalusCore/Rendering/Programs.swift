@@ -138,7 +138,7 @@ final class Programs {
             return (general, .all)
         }
     }
-    private static let queue = DispatchQueue(label: "app.talus.programs", qos: .userInitiated)
+    static let queue = DispatchQueue(label: "app.talus.programs", qos: .userInitiated)
     /// If it fails, the general programs stay in use.
     func compile(_ f: Features) {
         let c = MTLFunctionConstantValues()
