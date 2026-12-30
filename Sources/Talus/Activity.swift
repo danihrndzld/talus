@@ -265,7 +265,7 @@ final class RenderRun: ObservableObject {
             var problem: Error?
             do {
                 while j.sample < n, !f.stop {
-                    try j.step(cancelled: { f.stop }); if f.stop && j.sample == 0 { break };
+                    try j.step(to: n, cancelled: { f.stop }); if f.stop && j.sample == 0 { break };
                     let i = Self.picture(j, b, alone), k = j.sample;
                     DispatchQueue.main.async {
                         guard self.flag === f else { return }; self.image = i; self.sample = k;
@@ -285,7 +285,7 @@ final class RenderRun: ObservableObject {
             let r = Result(
                 image: i, scene: scene, name: Pictures.name(name), passes: sample, total: total,
                 report:
-                    "\(i.width) × \(i.height), \(sample) \(sample == 1 ? "ray" : "rays") per pixel, \(j.objectCount) objects, \(String(format: "%.1f", j.seconds)) s"
+                    "\(i.width) × \(i.height), \(sample == 1 ? "1 ray" : sample < 16 ? "\(sample) rays" : "up to \(sample) rays") per pixel, \(j.objectCount) objects, \(String(format: "%.1f", j.seconds)) s"
             ); result = r; if r.complete && Prefs.d.bool(forKey: "autosave") { save(r) }
         }
         if let e {
@@ -333,7 +333,7 @@ extension Renderer.Job {
     /// Runs every pass and returns the picture.
     func finish(_ n: Int, cancelled: () -> Bool, progress: (Int) -> Void) throws -> CGImage {
         while sample < max(1, n) {
-            if cancelled() { throw CancellationError() }; try step(cancelled: cancelled); progress(sample)
+            if cancelled() { throw CancellationError() }; try step(to: n, cancelled: cancelled); progress(sample)
         }; guard let i = image else { throw RenderError.failed("no picture was produced") }; return i
     }
 }

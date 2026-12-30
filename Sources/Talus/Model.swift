@@ -548,7 +548,8 @@ final class LiveRenderer {
                 var first = true
                 // the first pass always finishes, so a long drag keeps showing new pictures
                 while j.sample < samples, first || current(g) {
-                    try j.step(cancelled: { !first && !self.current(g) }); if first { block.took(j.seconds) };
+                    try j.step(to: samples, cancelled: { !first && !self.current(g) });
+                    if first { block.took(j.seconds) };
                     if first || current(g), let i = j.image {
                         let n = j.sample; DispatchQueue.main.async { show(.success(i), n) }
                     }; first = false
