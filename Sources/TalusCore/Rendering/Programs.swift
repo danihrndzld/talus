@@ -9,7 +9,7 @@ struct Features: Hashable {
         case stratus = 256, cloudTextures = 512, night = 1024, ring = 2048, rainbow = 4096, fog = 8192
         case textures = 16384, modes = 32768, layers = 65536, phase = 131072, clear = 262144
         case gels = 524288, specks = 1_048_576, lattices = 2_097_152, walls = 4_194_304
-        case filterTextures = 8_388_608
+        case filterTextures = 8_388_608, filterTree = 16_777_216
     }
     /// What the general programs have.
     static let all = Features(shapes: .max, parts: .max, noises: .max, mixes: .max, slots: .max)
@@ -58,6 +58,7 @@ extension GPUScene {
             }
         }
         f.add(.solids, when: items.prefix(itemCount).contains { $0.y != 0 })
+        f.add(.filterTree, when: f.has(.clear) && (f.has(.solids) || needsFilterTree))
         f.add(.lights, when: lightCount > 0)
         f.add(.beams, when: rows(light, Self.lightRows).contains { $0[$0.startIndex + 6].z > 0 })
         f.add(
@@ -75,6 +76,17 @@ extension GPUScene {
         f.noises |= 1 | 2 | 16
         f.mixes |= 1 | 8
         return f
+    }
+    /// A short list is cheaper to search directly. When clear objects overlap, keep the tree's order for ties.
+    private var needsFilterTree: Bool {
+        if itemCount > 8 { return true }
+        var glass: [Box] = []
+        for item in items.prefix(itemCount) where item.z & Self.clear != 0 {
+            guard let box = boxes[Int(item.x)] else { return true }
+            if glass.contains(where: { all($0.lo .<= box.hi) && all(box.lo .<= $0.hi) }) { return true }
+            glass.append(box)
+        }
+        return false
     }
 }
 

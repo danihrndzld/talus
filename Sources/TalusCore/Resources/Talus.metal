@@ -33,7 +33,7 @@ constant uint PARTS = is_function_constant_defined(fcParts)? fcParts : ~0u;    /
 constant uint NOISES = is_function_constant_defined(fcNoises)? fcNoises : ~0u; // bit per noise
 constant uint MIXES = is_function_constant_defined(fcMixes)? fcMixes : ~0u;    // bit per way to add octaves
 constant uint SLOTS = is_function_constant_defined(fcSlots)? fcSlots : 15u;   // bit per texture of a material
-enum { P_SOLIDS=1, P_VOLUMES=2, P_LIGHTS=4, P_BEAMS=8, P_HAZYSUN=16, P_PICTURES=32, P_BUMP=64, P_CUMULUS=128, P_STRATUS=256, P_CLOUDTEX=512, P_NIGHT=1024, P_RING=2048, P_RAINBOW=4096, P_FOG=8192, P_TEXTURES=16384, P_MODES=32768, P_LAYERS=65536, P_PHASE=131072, P_CLEAR=262144, P_GELS=524288, P_SPECKS=1048576, P_LATTICE=2097152, P_WALLS=4194304, P_FILTERTEX=8388608 };
+enum { P_SOLIDS=1, P_VOLUMES=2, P_LIGHTS=4, P_BEAMS=8, P_HAZYSUN=16, P_PICTURES=32, P_BUMP=64, P_CUMULUS=128, P_STRATUS=256, P_CLOUDTEX=512, P_NIGHT=1024, P_RING=2048, P_RAINBOW=4096, P_FOG=8192, P_TEXTURES=16384, P_MODES=32768, P_LAYERS=65536, P_PHASE=131072, P_CLEAR=262144, P_GELS=524288, P_SPECKS=1048576, P_LATTICE=2097152, P_WALLS=4194304, P_FILTERTEX=8388608, P_FILTERTREE=16777216 };
 #define HAS(x) ((PARTS&(x))!=0)
 
 struct Node { float4 lo, hi; };  // lo.w = left child or first item, hi.w = count (0 for inner)
@@ -324,8 +324,9 @@ NOINLINE static bool csg(S s, uint first, uint n, float3 o, float3 d, float tmin
 static bool wanted(uint fl, uint want){ return want==SEEN||(fl&(want==BLOCKER?O_BLOCKS:O_CLEAR)); }
 NOINLINE static bool closest(S s, float3 o, float3 d, float tmin, float tmax, uint want, thread Near& h){
     bool f=false, any_=want==BLOCKER, flat_=true; h.t=tmax; uint st[96]; /* in memory: a list this long does not take registers */ int sp=0; float tn; Near q;
-    uint i=0, end=s.u.counts.y; if(s.u.counts.x) st[sp++]=0; // the planes without end first, then the leaves of the tree
+    bool few=want==FILTER&&!HAS(P_FILTERTREE); uint i=0, end=s.u.counts.y; if(!few&&s.u.counts.x) st[sp++]=0; // the planes without end first, then the leaves of the tree
     while(true){
+        if(i==end&&flat_&&few){ i=0; end=s.u.counts.x; flat_=false; }
         if(i==end){ bool leaf=false; flat_=false; float3 inv=safeInv(d); // not kept during the search inside an object
            
             while(sp>0&&!leaf){ Node n=s.top[st[--sp]]; if(!box(o,inv,n.lo.xyz,n.hi.xyz,tmin,h.t,tn)) continue; uint l=as_type<uint>(n.lo.w),c=as_type<uint>(n.hi.w); if(c){ i=l; end=l+c; leaf=true; break; }

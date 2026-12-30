@@ -59,6 +59,18 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(glass(.transparentColor), glass(.transparency))
         XCTAssertEqual(glass(.density), glass(.transparency))
     }
+    func testOnlyAShortListOfSeparateGlassObjectsCanSkipTheTree() {
+        func glass(_ x: Float) -> Object {
+            var o = cube { $0.v.transparency = 0.5 }
+            o.xf.pos.x = x
+            return o
+        }
+        var s = scene(glass(0), glass(40))
+        let short = parts(s)
+        XCTAssertNotEqual(parts(scene(glass(0), glass(0))), short, "the tree breaks ties")
+        s.objects += (2...8).map { glass(Float($0 * 40)) }
+        XCTAssertNotEqual(parts(s), short)
+    }
     func testLightsBringTheirParts() {
         var lamp = Object(.light)
         lamp.light = Light()
