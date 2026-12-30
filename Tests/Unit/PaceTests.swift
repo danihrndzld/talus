@@ -20,6 +20,13 @@ final class PaceTests: XCTestCase {
         sut.took(0, rounds: 60, paths: 131_072)
         XCTAssertEqual(sut.rounds, 64)
     }
+    func testFastSkyCannotQueueMoreThanTwoFullRoundsOfTerrain() {
+        var sut = Pace()
+        sut.took(0.001, rounds: 4, paths: Pace.most)
+        XCTAssertEqual(sut.rounds(for: Pace.most), 2)
+        XCTAssertEqual(sut.rounds(for: Pace.most / 2), 4)
+        XCTAssertEqual(sut.rounds(for: Pace.most / 4), 8)
+    }
     func testAStoppedSubmissionShrinksTheRoundsFirstAndThenThePaths() {
         var sut = Pace()
         sut.took(0.001, rounds: 1, paths: 131_072)
