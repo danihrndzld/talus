@@ -117,9 +117,16 @@ extension Renderer {
                             e.setComputePipelineState(programs[kernel]!)
                             let group = MTLSize(width: 64, height: 1, depth: 1)
                             if let list = kernel.list(light) {
-                                e.dispatchThreadgroups(
-                                    indirectBuffer: queues, indirectBufferOffset: (round * lists + list) * 16,
-                                    threadsPerThreadgroup: group)
+                                for step in 0..<(kernel == .tint ? Kernel.crossings : 1) {
+                                    if kernel == .tint {
+                                        var crossing = UInt32(step)
+                                        e.setBytes(&crossing, length: 4, index: 26)
+                                    }
+                                    let offset = (round * lists + list + step) * 16
+                                    e.dispatchThreadgroups(
+                                        indirectBuffer: queues, indirectBufferOffset: offset,
+                                        threadsPerThreadgroup: group)
+                                }
                             } else {
                                 e.dispatchThreads(
                                     MTLSize(width: paths, height: 1, depth: 1), threadsPerThreadgroup: group)

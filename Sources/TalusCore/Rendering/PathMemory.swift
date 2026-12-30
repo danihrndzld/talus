@@ -11,7 +11,7 @@ struct PathMemory {
             bytes.compactMap { d.makeBuffer(length: paths * $0, options: .storageModePrivate) }
         }
         kept = buffers([276, 276])
-        rest = buffers([88, 48, 7 * 4, 48])
+        rest = buffers([88, 48, 7 * 4, 64])
         if kept.count + rest.count < 6 { return nil }
     }
 }
