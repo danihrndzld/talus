@@ -95,8 +95,8 @@ extension Renderer {
             func prepare(_ turn: Int, _ before: Int) throws -> (
                 work: MTLCommandBuffer, rounds: Int, before: Int, paths: Int
             ) {
-                let rounds = pace.rounds, queues = queues[turn % 2]
-                let paths = max(before, min(pace.paths, (rays + 63) / 64 * 64))
+                let queues = queues[turn % 2], paths = max(before, min(pace.paths, (rays + 63) / 64 * 64))
+                let rounds = pace.rounds(for: paths)
                 Self.clear(queues, rounds * lists)
                 let work = try encode(uniforms) { e in
                     chunk(e, SIMD4(UInt32(rays), 0, left == nil ? 0 : 1, odd == nil ? 0 : 1))

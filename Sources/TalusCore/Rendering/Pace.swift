@@ -8,6 +8,8 @@ struct Pace {
     static let mostRounds = 64
     /// Rounds in one submission. Each takes every path one bounce further.
     private(set) var rounds = 1
+    /// Cheap sky can give way to glass in one round. Send at most two full sets of paths before checking again.
+    func rounds(for paths: Int) -> Int { min(rounds, 2 * Self.most / max(1, paths)) }
 
     private let limit: Int
 
