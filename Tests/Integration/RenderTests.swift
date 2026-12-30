@@ -242,6 +242,20 @@ final class RenderTests: XCTestCase {
         XCTAssertLessThan(steps.mean * 255, 0.3, "of the 255 steps of a screen")
         XCTAssertLessThan(steps.most * 255, 8)
     }
+    func testWaitingRaysStayWithTheirPixelsWhenARegionMovesTheirPaths() throws {
+        let renderer = try Renderer.shared.get(), s = everything()
+        let all = try renderer.job(s, width: 97, height: 53), crop = try renderer.job(s, width: 97, height: 53)
+        crop.region = (17, 7, 61, 37)
+        try all.step()
+        try crop.step()
+        var most: Float = 0
+        for y in 7..<44 {
+            for x in 17..<78 {
+                most = max(most, simd_reduce_max(abs(all.pixel(x, y) - crop.pixel(x, y))))
+            }
+        }
+        XCTAssertLessThan(most, 0.0001)
+    }
     func testARegionLeavesTheRestAlone() throws {
         let job = try Renderer.shared.get().job(Scene.starter(), width: 50, height: 40)
         job.region = (10, 20, 13, 7)
