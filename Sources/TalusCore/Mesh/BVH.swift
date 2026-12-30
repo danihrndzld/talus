@@ -14,7 +14,7 @@ struct BVH {
         }
         self.init(lo: boxes.map(\.lo), hi: boxes.map(\.hi))
     }
-    init(lo: [V3], hi: [V3], leaf: Int = 4) {
+    init(lo: [V3], hi: [V3], leaf: Int = 4, deepest: Int = 40) {
         order = (0..<Int32(lo.count)).map { $0 }
         guard !lo.isEmpty else { return }
         let empty: Node = (.zero, .zero, 0, 0)
@@ -24,8 +24,8 @@ struct BVH {
         while let (node, range, depth) = todo.popLast() {
             let (box, middles) = measure(range, lo, hi), size = middles.hi - middles.lo
             let axis = Self.longest(size)
-            // the depth cap keeps both GPU traversal stacks (`st[48]` in Talus.metal) from overflowing
-            if range.count <= leaf || (size[axis] <= 0 && range.count <= 32) || depth > 40 {
+            // the depth cap keeps the lists of nodes still to visit in Talus.metal (`st`) from overflowing
+            if range.count <= leaf || (size[axis] <= 0 && range.count <= 32) || depth > deepest {
                 nodes[node] = (box.lo, box.hi, UInt32(range.lowerBound), UInt32(range.count))
                 continue
             }

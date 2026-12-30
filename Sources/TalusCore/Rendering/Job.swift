@@ -13,8 +13,20 @@ extension Renderer {
         /// Side of the blocks of this pass. The preview shrinks them; `sample` counts only full-size passes.
         private var coarse: Int
         private let r: Renderer, g: GPUScene, view: View, time: Double, options: RenderOptions
-        private let buffers: [MTLBuffer], pictures: MTLTexture, accum: MTLBuffer
-        private var tile = TileSize(), failures = 0
+        private let buffers: [MTLBuffer], pictures: MTLTexture, accum: MTLBuffer, features: Features
+        /// The lists of paths between the kernels, and how many of them a round has.
+        private let queues: [MTLBuffer], lists: Int
+        /// The sum of every second sample, to see how much the colour still depends on the samples chosen.
+        private var odd: MTLBuffer?
+        /// The pixels that still change, as numbers counted row by row. Before the first check, all of them.
+        private var left: (pixels: MTLBuffer, count: Int)?
+        private var pace: Pace, failures = 0
+        /// Rays in one call of `step`, so a very large picture still shows progress.
+        static let mostRays = 1 << 26
+        /// A pixel is done when its colour is this close to the final one, by the estimate of the shader. One step of a screen is 1/255.
+        static let limit: Float = 1.0 / 255
+        /// Tests turn this off to give every pixel every sample.
+        var settles = true
         /// Tests set this to pretend that macOS stopped a submission.
         var interrupt: () -> Bool = { false }
 
@@ -39,85 +51,156 @@ extension Renderer {
                 pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false)
             d.usage = [.shaderRead, .shaderWrite]
             d.storageMode = .shared
-            guard let a = r.device.makeBuffer(length: width * height * 16, options: .storageModeShared),
-                let t = r.device.makeTexture(descriptor: d)
-            else { throw RenderError.failed("not enough memory for a \(width) × \(height) picture") }
-            memset(a.contents(), 0, a.length)
-            accum = a
+            guard let t = r.device.makeTexture(descriptor: d) else {
+                throw RenderError.failed("not enough memory for a \(width) × \(height) picture")
+            }
+            accum = try r.zeros(width * height * 16)
+            lists = Kernel.lists(lights: g.lightCount)
+            let bytes = Pace.mostRounds * lists * 16
+            queues = [try r.zeros(bytes), try r.zeros(bytes)]
+            features = g.features
+            pace = Pace(steps: features.has(.volumes, .beams, .hazySun))
             texture = t
         }
         /// Renders one pass: coarse blocks first (the given size, 4, then full size), then one more sample per pixel each call.
-        public func step(cancelled: () -> Bool = { false }) throws {
-            let start = Date()
+        /// With a goal, a call adds more samples as the picture gets better, up to that number. From then on the pixels that no longer change are left out, so the last samples all go to edges and fine detail.
+        public func step(to goal: Int = 0, cancelled: () -> Bool = { false }) throws {
+            let start = Date(), enough = Self.mostRays / max(1, left?.count ?? region.w * region.h)
+            let more = coarse > 1 ? 1 : max(1, min(goal - sample, sample, 8 - sample % 8, enough))
+            if goal >= 16 && odd == nil && settles && mode != .objectID { odd = try r.zeros(width * height * 16) }
             let uniforms = g.uniforms(
                 Pass(
                     view: view, width: width, height: height, sample: sample, mode: mode, time: time, options: options,
                     block: coarse))
-            guard try trace(uniforms, cancelled) else { return }
+            guard try trace(uniforms, more, cancelled) else { return }
+            if coarse > 1 { coarse = coarse > 4 ? 4 : 1 } else { sample += more }
+            if sample > 0 && sample % 8 == 0 && sample < goal && odd != nil {
+                try sieve(uniforms)
+                if left?.count == 0 { sample = goal }
+            }
             repeat {} while try !finished(resolve(uniforms))
             seconds += Date().timeIntervalSince(start)
-            if coarse > 1 { coarse = coarse > 4 ? 4 : 1 } else { sample += 1 }
         }
-        /// Sends the region tile by tile. Returns false when cancelled.
-        private func trace(_ uniforms: [F4], _ cancelled: () -> Bool) throws -> Bool {
-            var side: Int { tile.side(block: coarse) }
-            var todo = Tile(x: region.x, y: region.y, w: region.w, h: region.h).cut(side)
-            var sent: [(MTLCommandBuffer, Tile)] = []
-            while !todo.isEmpty || !sent.isEmpty {
-                if cancelled() {
-                    sent.forEach { $0.0.waitUntilCompleted() }
-                    return false
+        /// Follows one path for each sample of each pixel. The GPU keeps `pace.paths` of them going; each submission takes them a few rounds further. Returns false when cancelled.
+        private func trace(_ uniforms: [F4], _ samples: Int, _ cancelled: () -> Bool) throws -> Bool {
+            func blocks(_ n: Int) -> Int { (n + 8 * coarse - 1) / (8 * coarse) }
+            let pixels = left?.count ?? blocks(region.w) * blocks(region.h) * 64, rays = pixels * samples
+            let paths = min(pace.paths, (rays + 63) / 64 * 64), memory = try r.borrowPaths()
+            defer { r.returnPaths(memory) }
+            let counts = try r.zeros(8), next = counts.contents().bindMemory(to: UInt32.self, capacity: 2)
+            let (programs, parts) = r.programs.best(features, compile: sample > 0)
+            let kernels = Kernel.order(parts, lights: g.shining, onlySeen: mode != .beauty)
+            // Each submission reads the paths that the last one wrote, and writes them somewhere else. So work that macOS stopped can be sent again.
+            func prepare(_ turn: Int) throws -> (work: MTLCommandBuffer, rounds: Int) {
+                let rounds = pace.rounds, queues = queues[turn % 2]
+                Self.clear(queues, rounds * lists)
+                let work = try encode(uniforms) { e in
+                    chunk(e, SIMD4(UInt32(rays), 0, left == nil ? 0 : 1, odd == nil ? 0 : 1))
+                    for (i, b) in buffers.enumerated() { e.setBuffer(b, offset: 0, index: i + 1) }
+                    let kept = [memory.kept[turn % 2], memory.kept[(turn + 1) % 2]]
+                    for (i, b) in ([left?.pixels ?? accum, odd ?? accum, counts] + kept).enumerated() {
+                        e.setBuffer(b, offset: 0, index: 14 + i)
+                    }
+                    for (i, b) in memory.rest.enumerated() { e.setBuffer(b, offset: 0, index: 21 + i) }
+                    e.setTexture(pictures, index: 0)
+                    for round in 0..<rounds {
+                        var pass = SIMD4(UInt32(pixels), turn == 0 ? 1 : 0, UInt32(paths), UInt32(round))
+                        e.setBytes(&pass, length: 16, index: 19)
+                        e.setBuffer(queues, offset: round * lists * 16, index: 20)
+                        for (kernel, light) in kernels {
+                            var which = light
+                            e.setBytes(&which, length: 4, index: 25)
+                            e.setComputePipelineState(programs[kernel]!)
+                            let group = MTLSize(width: 64, height: 1, depth: 1)
+                            if let list = kernel.list(light) {
+                                e.dispatchThreadgroups(
+                                    indirectBuffer: queues, indirectBufferOffset: (round * lists + list) * 16,
+                                    threadsPerThreadgroup: group)
+                            } else {
+                                e.dispatchThreads(
+                                    MTLSize(width: paths, height: 1, depth: 1), threadsPerThreadgroup: group)
+                            }
+                        }
+                    }
                 }
-                // two at a time keeps the GPU busy and still lets the desktop draw in between
-                if sent.count < 2, let t = todo.popLast() {
-                    if t.w > side || t.h > side { todo += t.cut(side) } else { sent.append((try send(t, uniforms), t)) }
+                return (work, rounds)
+            }
+            var started = 0, turn = 0, going = true, now = try prepare(0)
+            while going {
+                if cancelled() { return false }
+                (next[0], next[1]) = (UInt32(started), 0)
+                now.work.commit()
+                let after = try prepare(turn + 1)  // while the GPU works, so it does not wait for the next one
+                guard try finished(now.work) else {
+                    // following paths again is safe: each pixel counts its own samples
+                    pace.stopped()
+                    now = try prepare(turn)
                     continue
                 }
-                let (work, t) = sent.removeFirst()
-                if try finished(work) {
-                    let took = work.gpuEndTime - work.gpuStartTime
-                    longest = max(longest, took)
-                    tile.took(took)
-                } else {
-                    // a repeated tile is safe: each pixel counts its own samples
-                    tile.stopped()
-                    todo.append(t)
-                }
+                let took = now.work.gpuEndTime - now.work.gpuStartTime
+                longest = max(longest, took)
+                if started < rays { pace.took(took, rounds: now.rounds) }
+                started = min(rays, Int(next[0]))
+                going = started < rays || next[1] != 0
+                turn += 1
+                now = after
             }
             return true
         }
-        private func send(_ t: Tile, _ uniforms: [F4]) throws -> MTLCommandBuffer {
-            try submit(r.render, uniforms, width: (t.w + coarse - 1) / coarse, height: (t.h + coarse - 1) / coarse) {
-                for (i, b) in buffers.enumerated() { $0.setBuffer(b, offset: 0, index: i + 1) }
-                var origin = SIMD2(UInt32(t.x), UInt32(t.y))
-                $0.setBytes(&origin, length: 8, index: 13)
-                $0.setTexture(pictures, index: 0)
-            }
+        /// Every list starts out empty: no group of threads, times 1, times 1, no path.
+        private static func clear(_ queues: MTLBuffer, _ lists: Int) {
+            queues.contents().bindMemory(to: SIMD4<UInt32>.self, capacity: lists)
+                .update(repeating: SIMD4(0, 1, 1, 0), count: lists)
+        }
+        private func chunk(_ e: MTLComputeCommandEncoder, _ work: SIMD4<UInt32>) {
+            var c = [SIMD4(UInt32(region.x), UInt32(region.y), UInt32(region.w), UInt32(region.h)), work]
+            e.setBytes(&c, length: 32, index: 13)
+        }
+        /// Lists the pixels that still change.
+        private func sieve(_ uniforms: [F4]) throws {
+            let pixels = try left?.pixels ?? r.zeros(width * height * 4), count = try r.zeros(4)
+            var limit = Self.limit
+            repeat {
+                count.contents().storeBytes(of: 0, as: UInt32.self)
+            } while try !finished(
+                encode(uniforms) {
+                    $0.setComputePipelineState(r.sieve)
+                    chunk($0, .zero)
+                    $0.setBuffer(pixels, offset: 0, index: 14)
+                    $0.setBuffer(odd, offset: 0, index: 15)
+                    $0.setBuffer(count, offset: 0, index: 16)
+                    $0.setBytes(&limit, length: 4, index: 17)
+                    $0.setThreadgroupMemoryLength(256, index: 0)
+                    $0.dispatchThreads(
+                        MTLSize(width: region.w, height: region.h, depth: 1),
+                        threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+                })
+            left = (pixels, Int(count.contents().load(as: UInt32.self)))
         }
         /// Turns the sums of all samples into the picture.
         private func resolve(_ uniforms: [F4]) throws -> MTLCommandBuffer {
-            try submit(r.resolve, uniforms, width: width, height: height) { $0.setTexture(texture, index: 0) }
+            try encode(uniforms) {
+                $0.setComputePipelineState(r.resolve)
+                $0.setTexture(texture, index: 0)
+                $0.dispatchThreads(
+                    MTLSize(width: width, height: height, depth: 1),
+                    threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+            }
         }
-        private func submit(
-            _ program: MTLComputePipelineState, _ uniforms: [F4], width: Int, height: Int,
-            _ inputs: (MTLComputeCommandEncoder) -> Void
-        ) throws -> MTLCommandBuffer {
+        private func encode(_ uniforms: [F4], _ kernels: (MTLComputeCommandEncoder) -> Void) throws -> MTLCommandBuffer
+        {
             guard let work = r.queue.makeCommandBuffer(), let e = work.makeComputeCommandEncoder() else {
                 throw RenderError.failed("GPU queue unavailable")
             }
-            e.setComputePipelineState(program)
             uniforms.withUnsafeBytes { e.setBytes($0.baseAddress!, length: $0.count, index: 0) }
             e.setBuffer(accum, offset: 0, index: 12)
-            inputs(e)
-            e.dispatchThreads(
-                MTLSize(width: width, height: height, depth: 1),
-                threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+            kernels(e)
             e.endEncoding()
-            work.commit()
             return work
         }
         /// macOS may stop GPU work at any time to keep the screen moving. Waits a little and returns false so the caller sends it again; gives up after 8 failures in a row.
         private func finished(_ work: MTLCommandBuffer) throws -> Bool {
+            if work.status == .notEnqueued { work.commit() }
             work.waitUntilCompleted()
             if work.error == nil && !interrupt() {
                 failures = 0

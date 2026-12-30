@@ -1,6 +1,13 @@
 import Foundation
 import simd
 
+extension Material {
+    /// Stops all light, whatever its textures say. The shadow search can end at such an object.
+    var blocksLight: Bool {
+        let fed = slots.indices.contains { slots[$0] != nil && sources[Channel.transparency.rawValue] >> $0 & 1 == 1 }
+        return castShadows && selfShadows && !volume && mode == 0 && v.transparency <= 0 && !fed
+    }
+}
 extension GPUScene {
     /// Adds a texture and returns its number.
     func addTexture(_ t: Texture) -> Int32 {

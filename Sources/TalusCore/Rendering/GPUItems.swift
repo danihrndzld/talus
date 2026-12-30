@@ -32,7 +32,7 @@ extension GPUScene {
         var entries: [SIMD4<UInt32>] = [], space: [Box] = []
         for (i, id) in ids.enumerated() where !used.contains(id) {
             if let b = boxes[i] {
-                entries.append(SIMD4(UInt32(i), 0, 0, 0))
+                entries.append(SIMD4(UInt32(i), 0, look(i), 0))
                 space.append(b)
             } else {
                 planes.append(UInt32(i))
@@ -41,13 +41,20 @@ extension GPUScene {
         itemCount = entries.count + groups.count
         var start = UInt32(itemCount)
         for g in groups {
-            entries.append(SIMD4(start, UInt32(g.parts.count), 0, 0))
+            entries.append(SIMD4(start, UInt32(g.parts.count), shadow(g), 0))
             space.append(g.box)
             start += UInt32(g.parts.count)
         }
-        let tree = BVH(lo: space.map(\.lo), hi: space.map(\.hi), leaf: 2)
+        let tree = BVH(lo: space.map(\.lo), hi: space.map(\.hi), leaf: 2, deepest: 20)
         items = tree.order.map { entries[Int($0)] } + groups.flatMap(\.parts)
         top = tree.nodes.flatMap { [F4($0.lo, bits($0.left)), F4($0.hi, bits($0.count))] }
+    }
+    private func look(_ i: Int) -> UInt32 { obj[i * Self.objectRows + 6].w.bitPattern }
+    /// A group stops light when all its parts do. It casts no shadow when none does.
+    private func shadow(_ g: Solid) -> UInt32 {
+        let parts = g.parts.filter { $0.x != .max }.map { look(Int($0.x)) & (Self.blocks | Self.clear) }
+        if parts.allSatisfy({ $0 == Self.blocks }) { return Self.blocks }
+        return parts.contains { $0 != 0 } ? Self.clear : 0
     }
     private func hasSolids(_ group: UUID) -> Bool {
         scene.children(group).contains { $0.boolean != .neutral && !$0.hidden }

@@ -8,7 +8,9 @@ func union(_ a: Box, _ b: Box) -> Box { (simd_min(a.lo, b.lo), simd_max(a.hi, b.
 /// Flattens a scene into the arrays the shader reads. Mesh trees and terrain pyramids are cached between builds.
 public final class GPUScene {
     /// Rows per record. Talus.metal uses the same numbers.
-    static let textureRows = 41, materialRows = 30, lightRows = 9, objectRows = 10
+    static let textureRows = 41, materialRows = 30, lightRows = 9, objectRows = 10, componentRows = 13
+    /// Flags of objects and groups, for the search of shadows.
+    static let solid: UInt32 = 4, lattice: UInt32 = 8, blocks: UInt32 = 64, clear: UInt32 = 128
     final class Cache { var mesh: [UUID: (Mesh, BVH)] = [:], pyramid: [UUID: (Terrain, [Float])] = [:] }
 
     var obj: [F4] = [], mat: [F4] = [], tex: [F4] = [], light: [F4] = [], items: [SIMD4<UInt32>] = [], top: [F4] = []
@@ -48,7 +50,8 @@ public final class GPUScene {
             worldBottom = min(worldBottom, b.lo.y)
         }
         let look = flags(
-            o.boolean == .negative, selected.contains(o.id), shape.solid, shape.lattice, shape.clipped, shape.smooth)
+            o.boolean == .negative, selected.contains(o.id), shape.solid, shape.lattice, shape.clipped, shape.smooth,
+            o.material.blocksLight, o.material.castShadows && !o.material.blocksLight)
         let material = addMaterial(o.material)
         obj += rows(affineInverse(m)) + rows(m)
         obj += [u4(kind, material, shape.data, look), shape.size, F4(b.lo, bits(i)), F4(b.hi, bits(i + 1))]

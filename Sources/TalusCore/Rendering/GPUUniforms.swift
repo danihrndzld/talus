@@ -22,9 +22,13 @@ extension GPUScene {
             F4(bits(itemCount), bits(planes.count), bits(lightCount), 0),
         ]
     }
+    private var sun: V3 { scene.sky.linkSun ? scene.camera.quat.act(scene.sky.sunDir) : scene.sky.sunDir }
+    /// What shines on the scene: the sun (-2), the moon (-1) and the lights by number. `lamp` in Talus.metal lets the sun fade out just below the horizon, and the moon stands opposite.
+    var shining: [Int32] {
+        (scene.sky.sunOn && sun.y > -0.03 ? [-2] : []) + (sun.y < 0 ? [-1] : []) + (0..<Int32(lightCount))
+    }
     private func skyRows() -> [F4] {
         let sky = scene.sky, v = sky.v
-        let sun = sky.linkSun ? scene.camera.quat.act(sky.sunDir) : sky.sunDir
         return [
             F4(sun, sky.sunOn ? 1 : 0), F4(v.sunColor, v.sunDisc), F4(-sun, v.moonPhase),
             F4(v.skyColor, Float(sky.mode)), F4(v.horizonColor, 0), F4(v.haloColor, v.sunGlow),

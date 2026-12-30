@@ -31,10 +31,11 @@ public enum RenderError: LocalizedError {
 public final class Renderer {
     public static let shared: Result<Renderer, Error> = Result { try Renderer() }
     public let device: MTLDevice
-    let queue: MTLCommandQueue, render: MTLComputePipelineState, resolve: MTLComputePipelineState
+    let queue: MTLCommandQueue, programs: Programs, resolve: MTLComputePipelineState, sieve: MTLComputePipelineState
     /// Jobs start from several threads and share the caches.
     private let lock = NSLock()
     let cache = GPUScene.Cache()
+    private var sparePaths: [PathMemory] = []
     private var pictures: (ids: [UUID], texture: MTLTexture)?
 
     public init() throws {
@@ -46,8 +47,10 @@ public final class Renderer {
                 ?? Bundle.module.url(forResource: "Talus", withExtension: "metal")
         else { throw RenderError.shader("shader file missing") }
         do {
-            let library = try d.makeLibrary(source: String(contentsOf: url, encoding: .utf8), options: nil)
-            render = try d.makeComputePipelineState(function: library.makeFunction(name: "render")!)
+            let source = try String(contentsOf: url, encoding: .utf8)
+            let library = try d.makeLibrary(source: source, options: nil)
+            programs = try Programs(d, source, library)
+            sieve = try d.makeComputePipelineState(function: library.makeFunction(name: "sieve")!)
             resolve = try d.makeComputePipelineState(function: library.makeFunction(name: "resolve")!)
         } catch { throw RenderError.shader("\(error)") }
     }
@@ -73,9 +76,9 @@ public final class Renderer {
         o.antialias = samples > 1
         let j = try job(
             s, view: view, width: width, height: height, mode: mode, time: time, selection: selection, options: o)
-        for _ in 0..<max(1, samples) {
+        while j.sample < max(1, samples) {
             if cancelled() { throw CancellationError() }
-            try j.step(cancelled: cancelled)
+            try j.step(to: samples, cancelled: cancelled)
         }
         guard let i = j.image else { throw RenderError.failed("no picture was produced") }
         return i
@@ -98,6 +101,22 @@ public final class Renderer {
         a.withUnsafeBytes { if $0.count > 0 { b.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) } }
         return b
     }
+    /// Memory for pixels and counters that starts at zero.
+    func zeros(_ bytes: Int) throws -> MTLBuffer {
+        guard let b = device.makeBuffer(length: bytes, options: .storageModeShared)
+        else { throw RenderError.failed("not enough memory for a picture of this size") }
+        memset(b.contents(), 0, bytes)
+        return b
+    }
+    /// Jobs hand the memory for their paths on, because a live picture starts many jobs per second.
+    func borrowPaths() throws -> PathMemory {
+        if let p = lock.withLock({ sparePaths.popLast() }) { return p }
+        guard let p = PathMemory(device, paths: Pace.most) else {
+            throw RenderError.failed("not enough memory to render")
+        }
+        return p
+    }
+    func returnPaths(_ p: PathMemory) { lock.withLock { sparePaths.append(p) } }
     func textures(_ p: [Picture]) throws -> MTLTexture {
         if let c = pictures, c.ids == p.map(\.id) { return c.texture }
         let side = 1024, d = MTLTextureDescriptor()

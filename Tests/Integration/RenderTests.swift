@@ -143,6 +143,107 @@ final class RenderTests: XCTestCase {
         }
     }
 
+    /// A block of clear glass that takes no light away, in an even grey sky, must look like the sky.
+    func testLightDoesNotGetLostInGlass() throws {
+        var glass = Object(.pyramid, "glass", Xform(pos: V3(0, 0, 0), rot: V3(20, 30, 0), scale: V3(24, 24, 24)))
+        glass.material = Material("glass") {
+            $0.v.transparency = 1
+            $0.v.refraction = 1.5
+            $0.v.reflection = 0.4
+            $0.v.diffusion = 0
+            $0.v.ambience = 0
+        }
+        var s = scene([glass])
+        s.sky.mode = 3
+        s.sky.v.skyColor = V3(0.5, 0.5, 0.5)
+        s.camera.v.pos = V3(0, 0, -50)
+        s.camera.v.pitch = 0
+        let job = try Renderer.shared.get().job(s, width: 64, height: 64)
+        for _ in 0..<16 { try job.step() }
+        let mean = (0..<4096).map { k in job.pixel(k % 64, k / 64) }.map { $0.x / $0.w }
+        XCTAssertEqual(mean[0], 0.5, accuracy: 0.01, "the sky beside the glass")
+        XCTAssertGreaterThan(mean.min()!, 0.4)
+    }
+
+    // MARK: programs and samples
+    /// Everything at once: solids, volumes, clear and rough materials, lights that show, clouds and fog.
+    private func everything() -> Scene {
+        let all = Presets.materials.flatMap(\.items)
+        func made(_ k: Kind, _ x: Float, _ y: Float, _ material: String) -> Object {
+            var o = Object(k, material, Xform(pos: V3(x, y, 0), rot: V3(20, 30, 0), scale: V3(12, 12, 12)))
+            o.material = all.first { $0.name == material }!
+            return o
+        }
+        var s = grouped(ball(.positive, size: 12), ball(.negative, z: -6, size: 8)), lamp = Object(.light)
+        lamp.xf = Xform(pos: V3(0, 22, -10), scale: V3(8, 8, 8))
+        lamp.light = Light(.spot)
+        lamp.light!.v.visible = 1
+        var crystal = made(.terrain, 14, 12, "Emerald Glass"), rock = made(.mesh, -14, 12, "Granite")
+        crystal.terrain = .make(.crystals, n: 65, seed: 3)
+        crystal.terrain!.lattice = true
+        let id = UUID()
+        s.meshes[id] = .stone(seed: 2)
+        rock.mesh = id
+        s.objects += [
+            lamp, crystal, rock, made(.torus, -14, -8, "Gold"), made(.cylinder, 14, -8, "Clear Glass"),
+            made(.cube, 0, 16, "Cumulus Puff"),
+            Object(.plane, "ground", Xform(pos: V3(0, -14, 0))),
+        ]
+        s.sky.v.fogAmount = 0.2
+        s.camera.v.pos = V3(0, 4, -60)
+        s.camera.v.pitch = 0
+        return s
+    }
+    private func colours(_ job: Renderer.Job) -> [SIMD4<Float>] {
+        (0..<job.width * job.height).map { k in
+            let p = job.pixel(k % job.width, k / job.width)
+            return p / p.w
+        }
+    }
+    /// The biggest difference in the colour of a pixel, and the mean over all of them. 1 is white.
+    private func gap(_ a: [SIMD4<Float>], _ b: [SIMD4<Float>]) -> (most: Float, mean: Float) {
+        let gaps = zip(a, b).map { simd_reduce_max(abs(simd_clamp($0, .zero, .one) - simd_clamp($1, .zero, .one))) }
+        return (gaps.max()!, gaps.reduce(0, +) / Float(gaps.count))
+    }
+    func testTheProgramsOfASceneDrawWhatTheGeneralOnesDraw() throws {
+        let renderer = try Renderer()
+        for s in [Scene.starter(), everything()] {
+            func picture() throws -> [SIMD4<Float>] {
+                let job = try renderer.job(s, width: 160, height: 90)
+                try job.step()
+                return colours(job)
+            }
+            let general = try picture(), features = GPUScene(s, selection: [], cache: .init()).features
+            renderer.programs.compile(features)
+            XCTAssertEqual(renderer.programs.best(features, compile: false).1, features, "still the general ones")
+            XCTAssertLessThan(gap(general, try picture()).mean, 0.0005)
+        }
+    }
+    func testPixelsThatAreDoneGetNoMoreSamples() throws {
+        let renderer = try Renderer.shared.get(), s = everything()
+        let sut = try renderer.job(s, width: 160, height: 90), all = try renderer.job(s, width: 160, height: 90)
+        all.settles = false
+        while sut.sample < 64 { try sut.step(to: 64) }
+        while all.sample < 64 { try all.step(to: 64) }
+
+        XCTAssertEqual([sut.sample, all.sample], [64, 64])
+        let counts = (0..<14400).map { Int(sut.pixel($0 % 160, $0 / 160).w) }
+        XCTAssertGreaterThanOrEqual(counts.min()!, 8, "the first check comes after 8 samples")
+        XCTAssertLessThan(counts.reduce(0, +), 14400 * 48)
+        XCTAssertEqual(all.pixel(0, 0).w, 64)
+        let steps = gap(colours(sut), colours(all))
+        XCTAssertLessThan(steps.mean * 255, 0.3, "of the 255 steps of a screen")
+        XCTAssertLessThan(steps.most * 255, 8)
+    }
+    func testARegionLeavesTheRestAlone() throws {
+        let job = try Renderer.shared.get().job(Scene.starter(), width: 50, height: 40)
+        job.region = (10, 20, 13, 7)
+        while job.sample < 32 { try job.step(to: 32) }
+        let touched = (0..<2000).filter { job.pixel($0 % 50, $0 / 50).w > 0 }
+        XCTAssertEqual(touched.count, 91)
+        XCTAssertTrue(touched.allSatisfy { (10..<23).contains($0 % 50) && (20..<27).contains($0 / 50) })
+    }
+
     // MARK: work on the GPU
     /// macOS stops GPU work that holds up the screen, so even heavy scenes must be sent in short pieces.
     func testHeavyScenesUseShortSubmissions() throws {
@@ -167,15 +268,15 @@ final class RenderTests: XCTestCase {
         var submissions = 0
         job.interrupt = {
             submissions += 1
-            return submissions < 40 && submissions % 3 == 0
+            return submissions % 2 == 1  // each one works the second time, the last one too
         }
         for _ in 0..<3 { try job.step() }
         XCTAssertGreaterThan(submissions, 10)
         XCTAssertEqual(job.sample, 3)
         let samples = (0..<120).flatMap { y in (0..<200).map { x in job.pixel(x, y).w } }
-        XCTAssertGreaterThanOrEqual(samples.min()!, 3, "no tile is missing")
+        XCTAssertGreaterThanOrEqual(samples.min()!, 3, "no pixel is missing")
     }
-    func testRepeatedTilesDoNotChangeTheColour() throws {
+    func testRepeatedWorkDoesNotChangeTheColour() throws {
         let renderer = try Renderer.shared.get(), s = Scene.starter()
         let calm = try renderer.job(s, width: 200, height: 120), broken = try renderer.job(s, width: 200, height: 120)
         var submissions = 0
