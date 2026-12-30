@@ -33,7 +33,7 @@ constant uint PARTS = is_function_constant_defined(fcParts)? fcParts : ~0u;    /
 constant uint NOISES = is_function_constant_defined(fcNoises)? fcNoises : ~0u; // bit per noise
 constant uint MIXES = is_function_constant_defined(fcMixes)? fcMixes : ~0u;    // bit per way to add octaves
 constant uint SLOTS = is_function_constant_defined(fcSlots)? fcSlots : 15u;   // bit per texture of a material
-enum { P_SOLIDS=1, P_VOLUMES=2, P_LIGHTS=4, P_BEAMS=8, P_HAZYSUN=16, P_PICTURES=32, P_BUMP=64, P_CUMULUS=128, P_STRATUS=256, P_CLOUDTEX=512, P_NIGHT=1024, P_RING=2048, P_RAINBOW=4096, P_FOG=8192, P_TEXTURES=16384, P_MODES=32768, P_LAYERS=65536, P_PHASE=131072, P_CLEAR=262144, P_GELS=524288, P_SPECKS=1048576, P_LATTICE=2097152, P_WALLS=4194304 };
+enum { P_SOLIDS=1, P_VOLUMES=2, P_LIGHTS=4, P_BEAMS=8, P_HAZYSUN=16, P_PICTURES=32, P_BUMP=64, P_CUMULUS=128, P_STRATUS=256, P_CLOUDTEX=512, P_NIGHT=1024, P_RING=2048, P_RAINBOW=4096, P_FOG=8192, P_TEXTURES=16384, P_MODES=32768, P_LAYERS=65536, P_PHASE=131072, P_CLEAR=262144, P_GELS=524288, P_SPECKS=1048576, P_LATTICE=2097152, P_WALLS=4194304, P_FILTERTEX=8388608 };
 #define HAS(x) ((PARTS&(x))!=0)
 
 struct Node { float4 lo, hi; };  // lo.w = left child or first item, hi.w = count (0 for inner)
@@ -355,7 +355,7 @@ static float part(uint src, int i, float alt, float third){ src&=SLOTS; if((src&
 NOINLINE static Mat material(S s, uint oi, float3 pw, float3 n, float2 uv, float3 rd, float dist, bool wantBump, bool thin){
     device const float4* ob=s.obj+oi*OBJ; device const float4* m=s.mat+as_type<uint4>(ob[6]).y*MAT; bool plain=s.u.flags.y&F_NOTEX; Mat r;
     uint4 a=as_type<uint4>(m[9]),b=as_type<uint4>(m[10]),f=as_type<uint4>(m[12]),c4=uint4(m[3].w,m[4].w,m[5].w,m[6].w); uint c=as_type<uint4>(m[11]).x; uint2 c2=uint2(m[7].w,m[8].w); int4 ti=as_type<int4>(m[13]);
-    if(!HAS(P_TEXTURES)||plain){ a=b=c4=0; c=0; c2=0; } if(thin){ a=c4=0; b=uint4(0,b.y,0,0); c2.y=0; } // a shadow only needs what the light goes through
+    if(!HAS(P_TEXTURES)||plain||(thin&&!HAS(P_FILTERTEX))){ a=b=c4=0; c=0; c2=0; } if(thin){ a=c4=0; b=uint4(0,b.y,0,0); c2.y=0; } // a shadow only needs what the light goes through
     #define V(x,src) (src? 0 : (x))
     r.diff=V(m[0].x,a.x); r.amb=V(m[0].y,a.y); r.spec=V(m[0].z,a.z); r.metal=V(m[0].w,a.w); r.bump=m[1].x; r.trans=V(m[1].y,b.y); r.refl=V(m[1].z,b.z); r.ior=b.w? 1 : m[1].w; r.dens=V(m[2].x,c); r.edge=m[2].y; r.fuzzy=m[2].z; r.quality=m[2].w;
     r.dc=V(m[3].xyz,c4.x); r.ac=V(m[4].xyz,c4.y); r.sc=V(m[5].xyz,c4.z); r.hc=V(m[6].xyz,c4.w); r.tc=V(m[7].xyz,c2.x); r.vc=V(m[8].xyz,c2.y);
