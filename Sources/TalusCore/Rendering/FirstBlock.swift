@@ -2,8 +2,8 @@
 public struct FirstBlock {
     public private(set) var side = 16
     public init() {}
-    /// Learns from a first pass. Blocks of half the side take about four times as long.
+    /// Learns from a first pass. Blocks of half the side take up to three times as long, so 15 ms become at most the 45 that still look smooth.
     public mutating func took(_ seconds: Double) {
-        if seconds > 0.045 { side = min(16, side * 2) } else if seconds < 0.007 { side = max(2, side / 2) }
+        if seconds > 0.045 { side = min(16, side * 2) } else if seconds < 0.015 { side = max(1, side / 2) }
     }
 }

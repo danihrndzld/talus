@@ -5,7 +5,7 @@ import XCTest
 final class FirstBlockTests: XCTestCase {
     func testAFastPassMakesTheNextOneFiner() {
         var sut = FirstBlock()
-        sut.took(0.006)
+        sut.took(0.014)
         XCTAssertEqual(sut.side, 8)
     }
     func testAPassInTimeKeepsTheSize() {
@@ -19,11 +19,14 @@ final class FirstBlockTests: XCTestCase {
         sut.took(0.050)
         XCTAssertEqual(sut.side, 16)
     }
-    func testTheBlocksStayBetweenTwoAndSixteen() {
+    func testAFastSceneShowsEveryPixelFromTheStart() {
+        var sut = FirstBlock()
+        for _ in 0..<9 { sut.took(0) }
+        XCTAssertEqual(sut.side, 1)
+    }
+    func testTheBlocksNeverGrowPastSixteen() {
         var sut = FirstBlock()
         sut.took(1)
         XCTAssertEqual(sut.side, 16)
-        for _ in 0..<9 { sut.took(0) }
-        XCTAssertEqual(sut.side, 2)
     }
 }
