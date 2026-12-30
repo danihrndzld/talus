@@ -44,7 +44,7 @@ Talus rendered these pictures. You can open and change their scenes, which are i
 
 ## Install
 
-1. Download `Talus-1.3.0.zip` from the [latest release](https://github.com/danihrndzld/talus/releases/latest) and unzip it. The zip also holds the example scenes.
+1. Download `Talus-1.4.0.zip` from the [latest release](https://github.com/danihrndzld/talus/releases/latest) and unzip it. The zip also holds the example scenes.
 2. Move `Talus.app` to your Applications folder and open it.
 3. macOS blocks the app the first time, because Apple has not notarized it. Open **System Settings > Privacy & Security** and choose **Open Anyway**.
 
