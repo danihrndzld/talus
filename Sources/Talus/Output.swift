@@ -300,8 +300,10 @@ struct MovieSheet: View {
                     }.labelsHidden()
                 }
                 LabeledContent("Frames per second", value: "\(model.scene.timeline.fps)")
-                Text("You can keep working while it renders. If you stop it, the finished frames are kept.")
-                    .font(.small).foregroundStyle(.secondary)
+                Text(
+                    "The animation shows what the camera sees. You can keep working while it renders. If you stop it, the finished frames are kept."
+                )
+                .font(.small).foregroundStyle(.secondary)
             }.scrollDisabled(true)
         }.onAppear { to = model.scene.timeline.duration }
     }

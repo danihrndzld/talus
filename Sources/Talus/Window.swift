@@ -136,7 +136,7 @@ struct RenderButton: View {
         Button(run.running ? "Stop" : "Render", systemImage: run.running ? "stop.fill" : "camera.aperture") {
             if run.running { run.stop() } else { model.render() }
         }.labelStyle(.titleAndIcon).buttonStyle(.borderedProminent)
-            .help(run.running ? "Stop and keep what is done (⌘.)" : "Render the final picture (⌘R)")
+            .help(run.running ? "Stop and keep what is done (⌘.)" : "Render what the view shows (⌘R)")
     }
 }
 /// Drag to set the sun: angle is the compass direction, distance from the centre is height.
