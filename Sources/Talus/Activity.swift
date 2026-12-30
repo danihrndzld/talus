@@ -227,19 +227,19 @@ final class RenderRun: ObservableObject {
     var fraction: Double { total > 0 ? Double(sample) / Double(total) : 0 }
     var canResume: Bool { !running && job != nil && sample > 0 && sample < total }
 
-    /// `area` renders only that part: over the last picture when it has the same size and kind, else as a picture of its own.
+    /// `area` renders only that part: over the last picture when it has the same view, size and kind, else as a picture of its own.
     func start(
-        _ s: Scene, original: Scene, name n: String, width w: Int, height h: Int, panorama: Bool, mode: RenderMode,
+        _ s: Scene, view v: Viewpoint, original: Scene, name n: String, width w: Int, height h: Int, mode: RenderMode,
         time: Double, area: CGRect?
     ) {
         flag.stop = true
         do {
             let
                 j = try Renderer.shared.get().job(
-                    s, view: Viewpoint(s.camera, panorama: panorama), width: w, height: h, mode: mode, time: time),
-                k = "\(w) \(h) \(panorama) \(mode)"
+                    s, view: v, width: w, height: h, mode: mode, time: time),
+                k = "\(w) \(h) \(v) \(mode)"
             ; base = nil; part = nil
-            if let r = area, !panorama {
+            if let r = area, v.projection != .panorama {
                 let x = max(0, min(w - 1, Int(r.minX * Double(w)))), y = max(0, min(h - 1, Int(r.minY * Double(h))));
                 j.region = (
                     x, y, max(1, min(w - x, Int(r.width * Double(w)))), max(1, min(h - y, Int(r.height * Double(h))))

@@ -71,7 +71,9 @@ Talus saves finished pictures in `~/Pictures/Talus`. You can choose another fold
 | Go to the previous or the next view | <kbd>⌘[</kbd>, or <kbd>⌘]</kbd> |
 | Go to a saved view, or save one | <kbd>⌥1</kbd> to <kbd>⌥4</kbd>, or add <kbd>⇧</kbd> |
 
-The camera stays where it is while you look around. Press <kbd>⌥⌘0</kbd> to put it where you are. To make the camera follow you, open the lock beside **Camera**.
+**Render** draws the view that is open. Four white corners show how much of it fits in the picture.
+
+The camera stays where it is while you look around, and animations show what it sees. Press <kbd>⌥⌘0</kbd> to put it where you are. To make the camera follow you, open the lock beside **Camera**.
 
 ### Work with objects and pictures
 

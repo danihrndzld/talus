@@ -63,11 +63,10 @@ final class ViewportView: NSView {
     }
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
     override func layout() { super.layout(); overlay.frame = bounds; refresh() }
-    /// Where the picture sits. The camera shows the proportions of the document, and the other views fill the window.
-    var area: CGRect {
-        model.viewKind == .camera || model.run.showing ? frameArea : bounds
-    }
-    private var frameArea: CGRect {
+    /// Where the view sits. The camera shows only the picture, and the other views fill the window around it.
+    var area: CGRect { model.viewKind == .camera ? frameArea : bounds }
+    /// Where the picture that Render draws sits, in the proportions of the document.
+    var frameArea: CGRect {
         guard bounds.width > 64, bounds.height > 64 else { return bounds };
         let a = CGFloat(max(1, model.scene.render.width)) / CGFloat(max(1, model.scene.render.height)),
             b = bounds.insetBy(dx: Space.l, dy: Space.l)
@@ -76,7 +75,8 @@ final class ViewportView: NSView {
     }
     var size: SIMD2<Float> { SIMD2(Float(area.width), Float(area.height)) }
     func refresh() {
-        overlay.needsDisplay = true; let r = area; model.overscan = Float(bounds.height / max(1, frameArea.height));
+        overlay.needsDisplay = true; let r = area, f = frameArea;
+        model.overscan = Float(bounds.height / max(1, f.height));
         CATransaction.begin(); CATransaction.setDisableActions(true);
         card.frame = r;
         card.shadowPath = CGPath(rect: card.bounds, transform: nil);
@@ -86,22 +86,24 @@ final class ViewportView: NSView {
         final.frame =
             run.part.map {
                 CGRect(
-                    x: r.minX + $0.minX * r.width, y: r.minY + $0.minY * r.height, width: $0.width * r.width,
-                    height: $0.height * r.height)
-            } ?? r
+                    x: f.minX + $0.minX * f.width, y: f.minY + $0.minY * f.height, width: $0.width * f.width,
+                    height: $0.height * f.height)
+            } ?? f
         bar.isHidden = !run.running; CATransaction.commit();
         if run.running {
             bar.frame = CGRect(
-                x: r.minX, y: min(r.maxY + Space.xs, bounds.maxY - Space.xs),
-                width: max(Space.xs, r.width * run.fraction),
+                x: f.minX, y: min(f.maxY + Space.xs, bounds.maxY - Space.xs),
+                width: max(Space.xs, f.width * run.fraction),
                 height: Space.xs)
         }
         window?.invalidateCursorRects(for: self);
-        if run.showing && run.image != nil && run.part == nil { live.stop(); last = nil; return }
+        if run.showing && run.image != nil && run.part == nil && model.viewKind == .camera {
+            live.stop(); last = nil; return
+        }
         guard r.width > 16, r.height > 16, !picture.isHidden, model.sheet == nil else {
             live.stop(); last = nil; return
         }
-        var s = model.shown; if model.viewKind.isOrtho { s.sky.v.hazeAmount = 0; s.sky.v.fogAmount = 0 };
+        var s = model.seen;
         if model.solo, !model.selection.isEmpty {
             let keep = model.selection.reduce(into: Set<UUID>()) {
                 $0.formUnion(s.descendants($1)); $0.formUnion(model.ancestors($1, s))
@@ -114,7 +116,10 @@ final class ViewportView: NSView {
         let q = Request(
             scene: s, view: "\(v)", size: CGSize(width: r.width * scale, height: r.height * scale), mode: model.mode,
             time: model.time,
-            samples: model.playing ? 1 : run.running ? 4 : max(4, min(64, s.render.samples)));
+            // around a final picture the view stays as it is
+            samples: run.showing
+                ? last?.samples ?? 4
+                : model.playing ? 1 : run.running ? 4 : max(4, min(64, s.render.samples)));
         guard q != last else { return }; last = q
         live.start(
             s, view: v, width: Int(q.size.width), height: Int(q.size.height), mode: q.mode, time: q.time,
@@ -271,8 +276,9 @@ final class ViewportView: NSView {
             }
         }
     }
-    /// Composition grid, render area and drag readout.
-    private func drawTop(_ a: CGRect) {
+    /// The frame of the picture, composition grid, render area and drag readout.
+    private func drawTop(_ whole: CGRect) {
+        let a = frameArea; if a != whole { drawFrame(a, in: whole) }
         if model.guides, model.viewKind == .camera {
             for (w, c) in [
                 (CGFloat(2.5), NSColor.black.withAlphaComponent(0.25)), (1, NSColor.white.withAlphaComponent(0.6)),
@@ -286,7 +292,7 @@ final class ViewportView: NSView {
                 }; c.setStroke(); p.stroke()
             }
         }
-        if let r = model.region, model.viewKind == .camera, !model.run.showing {
+        if let r = model.region, !model.run.showing {
             let q = CGRect(
                 x: a.minX + r.minX * a.width, y: a.minY + r.minY * a.height, width: r.width * a.width,
                 height: r.height * a.height);
@@ -298,7 +304,24 @@ final class ViewportView: NSView {
                 "\(Int(r.width * CGFloat(z.0))) × \(Int(r.height * CGFloat(z.1)))", CGPoint(x: q.minX, y: q.maxY + 6), a
             )
         }
-        if let (t, p) = readout { tag(t, CGPoint(x: p.x + Space.l, y: p.y + Space.l), a) }
+        if let (t, p) = readout { tag(t, CGPoint(x: p.x + Space.l, y: p.y + Space.l), whole) }
+    }
+    /// Four corners show what Render draws. Around a final picture the rest of the view steps back.
+    private func drawFrame(_ a: CGRect, in whole: CGRect) {
+        if model.run.showing && model.run.image != nil {
+            let out = NSBezierPath(rect: whole); out.append(NSBezierPath(rect: a)); out.windingRule = .evenOdd;
+            NSColor.black.withAlphaComponent(0.5).setFill(); out.fill(); return
+        }
+        let p = NSBezierPath(), n = Space.l
+        for (x, dx) in [(a.minX, n), (a.maxX, -n)] {
+            for (y, dy) in [(a.minY, n), (a.maxY, -n)] {
+                p.move(to: CGPoint(x: x + dx, y: y)); p.line(to: CGPoint(x: x, y: y));
+                p.line(to: CGPoint(x: x, y: y + dy))
+            }
+        }
+        for (w, c) in [(CGFloat(3), NSColor.black.withAlphaComponent(0.25)), (1.5, NSColor.white)] {
+            p.lineWidth = w; c.setStroke(); p.stroke()
+        }
     }
     private func tag(_ t: String, _ p: CGPoint, _ a: CGRect) {
         let
@@ -322,7 +345,7 @@ final class ViewportView: NSView {
             "\(["X", "Y", "Z"][$0]) \(d[$0] < 0 ? "−" : "+")\(String(format: "%.1f", abs(d[$0])))"
         }; return p.isEmpty ? "0.0" : p.joined(separator: "  ")
     }
-    override func resetCursorRects() { if model.drawingRegion { addCursorRect(area, cursor: .crosshair) } }
+    override func resetCursorRects() { if model.drawingRegion { addCursorRect(frameArea, cursor: .crosshair) } }
     /// The middle of the selection and the length of its handles, which look equally long at any distance.
     private func grip() -> (V3, Float)? {
         guard !model.selection.isEmpty, !model.tops(model.shown).isEmpty, let b = model.box(model.shown) else {
@@ -556,7 +579,7 @@ final class ViewportView: NSView {
         case .turn: model.turn(dx, dy);
         case .pan: model.pan(dx, dy, height: size.y, at: anchor?.0)
         case .area:
-            let a = area,
+            let a = frameArea,
                 q = CGRect(
                     x: min(p.x, start.x), y: min(p.y, start.y), width: abs(p.x - start.x), height: abs(p.y - start.y)
                 ).intersection(a)
@@ -645,7 +668,7 @@ final class ViewportView: NSView {
         }
         if case .area = drag {
             model.drawingRegion = false;
-            if let r = model.region, r.width * area.width > 6, r.height * area.height > 6 {
+            if let r = model.region, r.width * frameArea.width > 6, r.height * frameArea.height > 6 {
                 model.note = Note("⌘R renders this area. Esc clears it.")
             } else {
                 model.region = nil; model.note = nil

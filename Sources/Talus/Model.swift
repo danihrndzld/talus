@@ -38,9 +38,10 @@ final class Model: ReferenceFileDocument {
     @Published var display = Display(rawValue: Prefs.kept("display", "")) ?? .both {
         didSet { Prefs.d.set(display.rawValue, forKey: "display"); touched() }
     }; @Published var mode = RenderMode.beauty { didSet { touched() } }
-    @Published var director = CameraValues() { didSet { touched() } }; @Published var orthoCentre = V3(0, 10, 0);
-    @Published var orthoScale: Float = 90
-    /// How much more the perspective view shows than the camera, because it fills the window. The part that both show has the same size in both.
+    @Published var director = CameraValues() { didSet { touched() } }
+    @Published var orthoCentre = V3(0, 10, 0) { didSet { touched() } }
+    @Published var orthoScale: Float = 90 { didSet { touched() } }
+    /// How much more the view shows than the frame of the picture, because it fills the window. In the camera view the frame is all there is.
     var overscan: Float = 1
     /// Whether moving the view in the camera view moves the camera too.
     @Published var cameraFollows = false
@@ -111,16 +112,24 @@ final class Model: ReferenceFileDocument {
             ($0 as NSString).deletingPathExtension
         } ?? "Scene"
     }
+    /// Draws the part of the view inside the frame. A panorama has no flat form, so there it shows what is around the camera.
     func render() {
-        let p = Prefs.d.bool(forKey: "panorama"), z = pictureSize(Prefs.d.double(forKey: "renderScale"), p);
+        let p = Prefs.d.bool(forKey: "panorama"), z = pictureSize(Prefs.d.double(forKey: "renderScale"), p)
+        var v = p && viewKind.isOrtho ? Viewpoint(shown.camera) : view(1, framed: true)
+        if p { v.projection = .panorama }
         drawingRegion = false; note = nil; if playing { play() };
         run.start(
-            shown, original: scene, name: title, width: z.0, height: z.1, panorama: p, mode: Prefs.mode, time: time,
-            area: region)
+            p ? shown : seen, view: v, original: scene, name: title, width: z.0, height: z.1, mode: Prefs.mode,
+            time: time, area: region)
+    }
+    /// The scene as the view draws it. The flat views look from so far away that haze and fog would hide everything.
+    var seen: Scene {
+        guard viewKind.isOrtho else { return shown }; var s = shown; s.sky.v.hazeAmount = 0; s.sky.v.fogAmount = 0
+        return s
     }
     func stopWork() { if run.running { run.stop() } else { Jobs.shared.list.last?.stop() } }
     func drawRegion() {
-        if viewKind != .camera { viewKind = .camera }; run.showing = false; region = nil; drawingRegion = true;
+        run.showing = false; region = nil; drawingRegion = true;
         note = Note("Drag over the part you want to render. Esc cancels.", .notice)
     }
     /// Swaps the whole scene as one undo step.
@@ -472,11 +481,12 @@ final class Model: ReferenceFileDocument {
     }
 
     // MARK: camera
-    func view(_ aspect: Float) -> Viewpoint {
+    func view(_ aspect: Float, framed: Bool = false) -> Viewpoint {
+        let wide = framed ? 1 : overscan
         switch viewKind {
         case .camera: return Viewpoint(shown.camera)
         case .director:
-            var c = Camera(); c.v = director; var v = Viewpoint(c); v.scale *= overscan; return v
+            var c = Camera(); c.v = director; var v = Viewpoint(c); v.scale *= wide; return v
         default:
             let (f, u): (V3, V3) =
                 switch viewKind {
@@ -488,7 +498,8 @@ final class Model: ReferenceFileDocument {
                 default: (V3(-1, 0, 0), V3(0, 1, 0))
                 }
             return Viewpoint(
-                pos: orthoCentre - f * 3000, right: cross(u, f), up: u, forward: f, scale: orthoScale,
+                pos: orthoCentre - f * 3000, right: cross(u, f), up: u, forward: f,
+                scale: orthoScale * wide / overscan,
                 projection: .orthographic)
         }
     }

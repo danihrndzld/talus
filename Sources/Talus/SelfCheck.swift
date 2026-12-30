@@ -205,6 +205,37 @@
                 "the eyes stay above the land (\(m.eye.pos.y - land))");
             await wait(0.3)
         }
+        /// How far two pictures of the same part are from each other, from 0 to 1.
+        static func unlike(_ a: CGImage?, _ b: CGImage?) -> Double {
+            func small(_ i: CGImage?) -> [UInt8]? {
+                guard let i else { return nil }
+                var p = [UInt8](repeating: 0, count: 64 * 36 * 4)
+                let c = CGContext(
+                    data: &p, width: 64, height: 36, bitsPerComponent: 8, bytesPerRow: 256,
+                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+                c?.interpolationQuality = .high; c?.draw(i, in: CGRect(x: 0, y: 0, width: 64, height: 36)); return p
+            }
+            guard let a = small(a), let b = small(b) else { return 1 }
+            return zip(a, b).reduce(0.0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(a.count) / 255
+        }
+        /// Render draws what is in the window, also when the camera stands somewhere else.
+        static func renderingTheView(_ m: Model, _ w: NSWindow, _ v: ViewportView, _ dir: URL) async {
+            for (k, name) in [(ViewKind.director, "perspective"), (.front, "front")] {
+                m.viewKind = k; if k == .director { m.orbit(150, 0); m.zoom(0.4) }
+                await wait(0.3); m.run.result = nil; _ = await until(5) { !m.moving }; await wait(1.5)
+                let f = v.frameArea, seen = v.picture.contents.map { $0 as! CGImage },
+                    z = CGFloat(seen?.width ?? 0) / v.bounds.width
+                let part = seen?.cropping(
+                    to: CGRect(x: f.minX * z, y: f.minY * z, width: f.width * z, height: f.height * z))
+                shot(w, dir.appendingPathComponent("14-\(name).png")); let cam = m.scene.camera; m.render()
+                check(await until(20) { m.run.result != nil }, "the \(name) view renders")
+                let d = unlike(part, m.run.result?.image)
+                check(d < 0.03, "the picture is what the \(name) view showed (\(d))")
+                check(m.scene.camera == cam && m.viewKind == k, "and the camera and the view stay where they are")
+                await wait(0.4); shot(w, dir.appendingPathComponent("15-\(name)-result.png"))
+            }
+            m.viewKind = .camera
+        }
         /// Rendering in the window, its card, files, history, areas, stopping, movies, keys and the context menu.
         static func rendering(_ m: Model, _ w: NSWindow, _ v: ViewportView, _ dir: URL, _ ball: UUID) async {
             let home = dir.appendingPathComponent("home"), d = Prefs.d;
@@ -245,6 +276,8 @@
                 ["one-click.jpg", "one-click 2.jpg"].allSatisfy {
                     FileManager.default.fileExists(atPath: dir.appendingPathComponent($0).path)
                 }, "Save uses the last folder and format and never overwrites")
+            await renderingTheView(m, w, v, dir); m.render()
+            check(await until(20) { m.run.result != nil }, "the camera view renders again")
             // area over the earlier picture, then on its own
             let a = v.area, p = CGPoint(x: a.minX + a.width * 0.25, y: a.minY + a.height * 0.25),
                 q = CGPoint(x: a.midX, y: a.midY)
