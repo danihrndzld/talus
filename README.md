@@ -35,7 +35,7 @@ Talus rendered these pictures. You can open and change their scenes, which are i
 - **Build objects.** Add shapes, stones, imported meshes and five kinds of light. You can group objects, or combine them to add, subtract or intersect them.
 - **Place things with the magnet.** An object that you drag stops at the ground and follows the land. It also holds at water, flat tops and the sides of cubes.
 - **Animate.** Set keys for objects, materials, lights, terrain, the camera and the sky, and shape their timing with curves. Objects can also follow a path.
-- **Render while you edit.** Talus uses the GPU and keeps rendering while you work. It saves pictures, 360° panoramas, and animations as H.264, ProRes or PNG files.
+- **Render while you edit.** Talus uses the GPU and keeps rendering while you work. On a Mac with an M2 Pro, the example scenes take 4 to 31 seconds at 1920 × 1080 with up to 144 rays per pixel. Talus saves pictures, 360° panoramas, and animations as H.264, ProRes or PNG files.
 - **Bring your files.** Talus reads OBJ, STL, PLY, USD, 3DS, DXF, LWO and VRML models, and makes land from pictures, PGM or DEM files. It writes OBJ, STL, DXF, VRML and USDA.
 
 | Material editing | Terrain Editor |
@@ -95,7 +95,7 @@ cd /Applications/Talus.app/Contents/MacOS
 ./Talus --render ~/scene.talus ~/movie.mov
 ```
 
-A `.mov` file holds the whole animation. More samples give a smoother picture and take longer. Add `--time 2.5` to render another moment, or `--panorama` for a 360° picture. `--help` shows every option.
+A `.mov` file holds the whole animation. More samples give a smoother picture and take longer. From 16 on, Talus stops early at the pixels that no longer change. Add `--time 2.5` to render another moment, or `--panorama` for a 360° picture. `--help` shows every option.
 
 ## Open Bryce 4 files
 
