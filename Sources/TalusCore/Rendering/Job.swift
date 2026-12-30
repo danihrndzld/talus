@@ -85,14 +85,18 @@ extension Renderer {
         private func trace(_ uniforms: [F4], _ samples: Int, _ cancelled: () -> Bool) throws -> Bool {
             func blocks(_ n: Int) -> Int { (n + 8 * coarse - 1) / (8 * coarse) }
             let pixels = left?.count ?? blocks(region.w) * blocks(region.h) * 64, rays = pixels * samples
-            let paths = min(pace.paths, (rays + 63) / 64 * 64), memory = try r.borrowPaths()
+            let memory = try r.borrowPaths()
             defer { r.returnPaths(memory) }
             let counts = try r.zeros(8), next = counts.contents().bindMemory(to: UInt32.self, capacity: 2)
             let (programs, parts) = r.programs.best(features, compile: sample > 0)
             let kernels = Kernel.order(parts, lights: g.shining, onlySeen: mode != .beauty)
             // Each submission reads the paths that the last one wrote, and writes them somewhere else. So work that macOS stopped can be sent again.
-            func prepare(_ turn: Int) throws -> (work: MTLCommandBuffer, rounds: Int) {
+            // It takes over the paths `before` it and may add more.
+            func prepare(_ turn: Int, _ before: Int) throws -> (
+                work: MTLCommandBuffer, rounds: Int, before: Int, paths: Int
+            ) {
                 let rounds = pace.rounds, queues = queues[turn % 2]
+                let paths = max(before, min(pace.paths, (rays + 63) / 64 * 64))
                 Self.clear(queues, rounds * lists)
                 let work = try encode(uniforms) { e in
                     chunk(e, SIMD4(UInt32(rays), 0, left == nil ? 0 : 1, odd == nil ? 0 : 1))
@@ -104,7 +108,7 @@ extension Renderer {
                     for (i, b) in memory.rest.enumerated() { e.setBuffer(b, offset: 0, index: 21 + i) }
                     e.setTexture(pictures, index: 0)
                     for round in 0..<rounds {
-                        var pass = SIMD4(UInt32(pixels), turn == 0 ? 1 : 0, UInt32(paths), UInt32(round))
+                        var pass = SIMD4(UInt32(pixels), UInt32(before), UInt32(paths), UInt32(round))
                         e.setBytes(&pass, length: 16, index: 19)
                         e.setBuffer(queues, offset: round * lists * 16, index: 20)
                         for (kernel, light) in kernels {
@@ -123,23 +127,24 @@ extension Renderer {
                         }
                     }
                 }
-                return (work, rounds)
+                return (work, rounds, before, paths)
             }
-            var started = 0, turn = 0, going = true, now = try prepare(0)
+            var started = 0, turn = 0, going = true, now = try prepare(0, 0)
             while going {
                 if cancelled() { return false }
                 (next[0], next[1]) = (UInt32(started), 0)
                 now.work.commit()
-                let after = try prepare(turn + 1)  // while the GPU works, so it does not wait for the next one
+                // while the GPU works, so it does not wait for the next one
+                let after = try prepare(turn + 1, now.paths)
                 guard try finished(now.work) else {
                     // following paths again is safe: each pixel counts its own samples
                     pace.stopped()
-                    now = try prepare(turn)
+                    now = try prepare(turn, now.before)
                     continue
                 }
                 let took = now.work.gpuEndTime - now.work.gpuStartTime
                 longest = max(longest, took)
-                if started < rays { pace.took(took, rounds: now.rounds) }
+                if started < rays { pace.took(took, rounds: now.rounds, paths: now.paths) }
                 started = min(rays, Int(next[0]))
                 going = started < rays || next[1] != 0
                 turn += 1

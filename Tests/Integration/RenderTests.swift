@@ -245,6 +245,22 @@ final class RenderTests: XCTestCase {
     }
 
     // MARK: work on the GPU
+    /// Volumes start with few paths and get more. The new ones start in memory that still holds the paths of an earlier picture.
+    func testMorePathsBringNothingFromAnEarlierPicture() throws {
+        var s = Scene(), cloud = Object(.sphere, "cloud", Xform(pos: V3(0, 14, 0), scale: V3(24, 24, 24)))
+        cloud.material = Presets.materials.flatMap(\.items).first { $0.name == "Cumulus Puff" }!
+        s.objects = [cloud]
+        func colours(_ sky: String) throws -> [SIMD4<Float>] {
+            s.sky = Presets.skies.first { $0.name == sky }!
+            let job = try Renderer.shared.get().job(s, width: 320, height: 200)
+            try job.step()
+            return (0..<64_000).map { job.pixel($0 % 320, $0 / 320) }
+        }
+        let clean = try colours("Moonlit")
+        _ = try colours("Clear Noon")
+        let after = try colours("Moonlit")
+        XCTAssertLessThan(zip(clean, after).map { simd_reduce_max(abs($0 - $1)) }.max()!, 0.01)
+    }
     /// macOS stops GPU work that holds up the screen, so even heavy scenes must be sent in short pieces.
     func testHeavyScenesUseShortSubmissions() throws {
         let renderer = try Renderer.shared.get(), all = Presets.materials.flatMap(\.items)

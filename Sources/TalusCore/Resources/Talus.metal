@@ -499,8 +499,8 @@ static void give(device Kept& k, float3 c){ k.path.sum=float3(k.path.sum)+c; }
 
 // Takes the next ray of every path. When a path ends, its thread adds it to the picture and starts the next one, so none waits for the longest path.
 kernel void aim(ARGS, device const uint* list [[buffer(14)]], device float4* odd [[buffer(15)]], device atomic_uint* next [[buffer(16)]], device const Kept* from [[buffer(17)]]){
-    device Kept& k=paths[gid]; Ray r; bool idle=true, on=false; // pass: pixels, 1 = nothing to go on with, paths, round
-    if(pass.w||!pass.y){ bool moved=!pass.w; int n=moved? from[gid].path.waiting : k.path.waiting, b=moved? from[gid].path.bounces : k.path.bounces; idle=(moved? from[gid].path.pixel : k.path.pixel)==NONE;
+    device Kept& k=paths[gid]; Ray r; bool idle=true, on=false; // pass: pixels, paths that the last submission left, paths, round
+    if(pass.w||gid<pass.y){ bool moved=!pass.w; int n=moved? from[gid].path.waiting : k.path.waiting, b=moved? from[gid].path.bounces : k.path.bounces; idle=(moved? from[gid].path.pixel : k.path.pixel)==NONE;
         if(!idle&&(n==0||b>=LONG)){ Path a=moved?from[gid].path:k.path; keep(u,c,accum,odd,a); idle=true; }
         if(!idle){ on=true; n--; r=moved? from[gid].wait[n] : k.wait[n]; if(moved){ k.path=from[gid].path; for(int i=0;i<n;i++) k.wait[i]=from[gid].wait[i]; } k.path.waiting=n; k.path.bounces=b+1; } }
     uint n=simd_sum(uint(idle));

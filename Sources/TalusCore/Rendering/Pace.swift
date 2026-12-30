@@ -9,18 +9,28 @@ struct Pace {
     /// Rounds in one submission. Each takes every path one bounce further.
     private(set) var rounds = 1
 
-    /// Volumes and beams take many steps for each ray, so such a scene starts with fewer paths.
-    init(steps: Bool = false) { paths = steps ? Self.most / 4 : Self.most }
-    /// The next submission is ready before the last one ends, so the time belongs to the number of rounds that it had.
-    mutating func took(_ seconds: Double, rounds had: Int) {
-        let fit = Double(had) * Self.goal / max(seconds, 1e-6)
-        rounds = max(1, min(Self.mostRounds, Int(min(Double(had) * 2, fit))))
-        if had == 1 && seconds > 2 * Self.goal { fewerPaths() }
+    private let limit: Int
+
+    /// Volumes and beams take many steps for each ray, so such a scene starts with few paths and gets more while there is time.
+    init(steps: Bool = false) {
+        limit = steps ? Self.most / 4 : Self.most
+        paths = steps ? 2048 : limit
+    }
+    /// The next submission is ready before the last one ends, so the time belongs to the rounds and the paths that it had.
+    mutating func took(_ seconds: Double, rounds had: Int, paths then: Int) {
+        let round = max(seconds, 1e-6) / Double(had) * Double(paths) / Double(then), fit = Self.goal / round
+        if then == paths && paths < limit && fit >= 2 {
+            paths *= 2
+            rounds = max(1, min(had, Int(fit / 2)))
+        } else {
+            rounds = max(1, min(Self.mostRounds, Int(min(Double(had) * 2, fit))))
+            if had == 1 && fit < 0.5 { fewerPaths() }
+        }
     }
     /// macOS stopped a submission.
     mutating func stopped() {
         if rounds > 1 { rounds /= 2 } else { fewerPaths() }
     }
-    /// Counts from the next pass on.
+    /// Counts from the next pass on, because the paths that are under way have to end.
     private mutating func fewerPaths() { paths = max(1024, paths / 2) }
 }
