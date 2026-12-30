@@ -9,6 +9,7 @@ struct Features: Hashable {
         case stratus = 256, cloudTextures = 512, night = 1024, ring = 2048, rainbow = 4096, fog = 8192
         case textures = 16384, modes = 32768, layers = 65536, phase = 131072, clear = 262144
         case gels = 524288, specks = 1_048_576, lattices = 2_097_152, walls = 4_194_304
+        case filterTextures = 8_388_608
     }
     /// What the general programs have.
     static let all = Features(shapes: .max, parts: .max, noises: .max, mixes: .max, slots: .max)
@@ -39,6 +40,8 @@ extension GPUScene {
             f.add(.volumes, when: kind.z.bitPattern != 0)
             for k in 0..<4 where Int32(bitPattern: m[i + 13][k].bitPattern) >= 0 { f.slots |= 1 << UInt32(k) }
             f.add(.bump, when: m[i + 10].x.bitPattern != 0 && m[i + 1].x != 0)
+            // Only transparency, transparent colour and density can change the light passing through.
+            f.add(.filterTextures, when: m[i + 10].y.bitPattern != 0 || m[i + 7].w != 0 || m[i + 11].x.bitPattern != 0)
         }
         for t in rows(tex, Self.textureRows) {
             let i = t.startIndex, layers = Int(t[i].x.bitPattern)

@@ -46,6 +46,19 @@ final class FeatureTests: XCTestCase {
                 }))
         assertPart(.layers, scene(cube { $0.use(0, Texture("t", [TexComponent(), TexComponent()]), [.diffuseColor]) }))
     }
+    func testOnlyTexturesThatChangeTheLightThroughGlassCountForShadows() {
+        func glass(_ channel: Channel) -> UInt32 {
+            parts(
+                scene(
+                    cube {
+                        $0.v.transparency = 0.5
+                        $0.use(1, Texture(), [channel])
+                    }))
+        }
+        XCTAssertNotEqual(glass(.transparency), glass(.diffuseColor))
+        XCTAssertEqual(glass(.transparentColor), glass(.transparency))
+        XCTAssertEqual(glass(.density), glass(.transparency))
+    }
     func testLightsBringTheirParts() {
         var lamp = Object(.light)
         lamp.light = Light()
