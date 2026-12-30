@@ -112,9 +112,11 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(names(.all, [-2, 0], onlySeen: true), ["aim 0", "trace 0"])
     }
     func testNoTwoListsShareAPlace() {
-        let perLight = (Int32(-2)..<2).flatMap { [Kernel.shadow.list($0)!, Kernel.tint.list($0)!] }
-        XCTAssertEqual(perLight, Array(5..<13))
-        XCTAssertEqual(Kernel.lists(lights: 2), 13)
+        let perLight = (Int32(-2)..<2).flatMap { light in
+            [Kernel.shadow.list(light)!] + (0..<6).map { Kernel.tint.list(light)! + $0 }
+        }
+        XCTAssertEqual(perLight, Array(5..<33))
+        XCTAssertEqual(Kernel.lists(lights: 2), 33)
     }
 
     // MARK: light and shadow

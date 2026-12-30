@@ -423,15 +423,18 @@ NOINLINE static Air atmosphere(S s, float3 o, float3 d, float t, bool isSky){
     return r; }
 
 // ---------- lighting ----------
-// What the clear objects on the way leave of the light, from near to far.
+constant uint CROSSINGS=6; // Kernel.crossings in Programs.swift
+// How much light gets through the next surface. True if there may be more to cross.
+NOINLINE static bool filterStep(S s, float3 p, float3 d, float maxT, uint self, thread float& t, thread float3& T){
+    Near q; if(!closest(s,p,d,t,maxT,FILTER,q)) return false; t=q.t+max(1e-3,q.t*1e-5); Hit h=look(s,q,p,d);
+    device const float4* m=s.mat+as_type<uint4>(s.obj[h.matObj*OBJ+6]).y*MAT; uint4 f=as_type<uint4>(m[12]); if(!(f.y&M_CAST)||(h.obj==self&&!(f.y&M_SELF))) return true;
+    if((s.u.flags.y&F_NOTEX)||(as_type<uint4>(s.obj[h.matObj*OBJ+6]).w&O_BLOCKS)) { T=0; return false; }
+    float3 pw=p+d*h.t; Mat a=material(s,h.matObj,pw,h.n,h.uv,d,h.t,false,true); if(a.vol){ Near e; float len=h.front&&hitObj(s,h.obj,p,d,t,maxT,false,e)? e.t-h.t : h.t; T*=a.mode==2?1:exp(-a.dens*min(len,400.0)*.05); if(h.front) t=h.t+len+1e-3; }
+    else if(a.mode==1&&a.trans>.99) return true; else if(a.mode==3||(a.mods&M_ADD)) return true; else if(a.mode==2) T*=1-pow(abs(dot(d,h.n)),2.0)*(1-a.trans); else T*=a.trans*mix(float3(1),a.tc,.5);
+    if(max3(T.x,T.y,T.z)<.004) { T=0; return false; }
+    return true; }
 NOINLINE static float3 filtered(S s, float3 p, float3 d, float maxT, uint self){
-    float3 T=1; float t=0;
-    for(int i=0;i<6;i++){ Near q; if(!closest(s,p,d,t,maxT,FILTER,q)) return T; t=q.t+max(1e-3,q.t*1e-5); Hit h=look(s,q,p,d);
-        device const float4* m=s.mat+as_type<uint4>(s.obj[h.matObj*OBJ+6]).y*MAT; uint4 f=as_type<uint4>(m[12]); if(!(f.y&M_CAST)||(h.obj==self&&!(f.y&M_SELF))) continue;
-        if((s.u.flags.y&F_NOTEX)||(as_type<uint4>(s.obj[h.matObj*OBJ+6]).w&O_BLOCKS)) return 0;
-        float3 pw=p+d*h.t; Mat a=material(s,h.matObj,pw,h.n,h.uv,d,h.t,false,true); if(a.vol){ Near e; float len=h.front&&hitObj(s,h.obj,p,d,t,maxT,false,e)? e.t-h.t : h.t; T*=a.mode==2?1:exp(-a.dens*min(len,400.0)*.05); if(h.front) t=h.t+len+1e-3; }
-        else if(a.mode==1&&a.trans>.99) continue; else if(a.mode==3||(a.mods&M_ADD)) continue; else if(a.mode==2) T*=1-pow(abs(dot(d,h.n)),2.0)*(1-a.trans); else T*=a.trans*mix(float3(1),a.tc,.5);
-        if(max3(T.x,T.y,T.z)<.004) return 0; }
+    float3 T=1; float t=0; for(uint i=0;i<CROSSINGS;i++) if(!filterStep(s,p,d,maxT,self,t,T)) break;
     return T; }
 NOINLINE static float3 shadowRay(S s, float3 p, float3 d, float maxT, uint self){
     Near h; if(!(s.u.flags.y&F_SHADOWS)) return 1; if(closest(s,p,d,0,maxT,BLOCKER,h)) return 0; return HAS(P_CLEAR)? filtered(s,p,d,maxT,self) : float3(1); }
@@ -460,8 +463,8 @@ struct Kept { Path path[LANES]; Ray wait[DEEP*LANES]; };
 #define WAIT(i) (paths[(i)/LANES].wait+(i)%LANES)
 struct Seen { Ray ray; float t; packed_float3 n,g; packed_float2 uv; uint obj, matObj, what; };  // what the ray of this round hit
 struct Lit { packed_float3 n,dif,spc; float gl, cloud; uint recv; };                             // what the light of the sun and the lights becomes there
-struct Dim { packed_float3 o,d,add; float far; uint self, path; };                               // light on its way to a path, if nothing stands between
-static_assert(sizeof(Kept)==276*LANES&&sizeof(Seen)==88&&sizeof(Lit)==48&&sizeof(Dim)==48,"PathMemory.swift reserves this much for each path");
+struct Dim { packed_float3 o,d,add; float far; uint self, path; packed_float3 through; float t; };                               // light on its way to a path, if nothing stands between
+static_assert(sizeof(Kept)==276*LANES&&sizeof(Seen)==88&&sizeof(Lit)==48&&sizeof(Dim)==64,"PathMemory.swift reserves this much for each path");
 enum { NOTHING=0, BACK, FRONT };
 constant uint NONE=~0u;
 static void push(thread Path& a, device Ray* wait, float3 o, float3 d, float3 w, int depth){ Ray r; r.o=o; r.d=d; r.w=w; r.depth=depth; wait[a.waiting++*LANES]=r; }
@@ -491,9 +494,9 @@ static void keep(constant U& u, constant Chunk& c, device float4* accum, device 
     device float4* accum [[buffer(12)]], constant Chunk& c [[buffer(13)]], device Kept* paths [[buffer(18)]], constant uint4& pass [[buffer(19)]], device atomic_uint* queue [[buffer(20)]], device Seen* seen [[buffer(21)]], device Lit* lit [[buffer(22)]], device uint* lists [[buffer(23)]], device Dim* dims [[buffer(24)]], constant int& which [[buffer(25)]], \
     texture2d_array<float> pics [[texture(0)]], uint gid [[thread_position_in_grid]]
 #define SCENE S s={u,obj,mat,tex,light,item,top,bvh,vert,tri,height,plane,pics}
-// The paths that need the same kernel next stand in one list, so its threads all have work. `queue` has 4 numbers for each list: the size of the indirect dispatch (3) and the length. Every light has two lists of its own.
+// The paths that need the same kernel next stand in one list, so its threads all have work. `queue` has 4 numbers for each list: the size of the indirect dispatch (3) and the length. Every light has one list of shadows and six crossings of clear surfaces.
 enum { RAYS=0, HITS, MISSES, MISTS, LITS, SHADOWS, TINTS }; // Kernel in Programs.swift has the same order
-#define QUEUE(name) (queue+4*(name+(name<SHADOWS?0:2*(which+2))))
+#define QUEUE(name) (queue+4*(name+(name<SHADOWS?0:(1+CROSSINGS)*(which+2))))
 static uint enter(device atomic_uint* q, bool in){
     uint n=simd_sum(uint(in)), first=0; if(!n) return 0;
     if(simd_is_first()){ first=atomic_fetch_add_explicit(q+3,n,memory_order_relaxed); atomic_fetch_max_explicit(q,(first+n+63)/64,memory_order_relaxed); }
@@ -579,15 +582,23 @@ kernel void lamp(ARGS){
     if(sky_){ L=which==-1?u.moonDir.xyz:u.sunDir.xyz; lc=which==-1?float3(.5,.6,.85)*(.05+.2*(1-abs(1-2*u.moonDir.w)))*(1-smoothstep(-.1,.2,u.sunDir.y))*smoothstep(0.0,.1,u.moonDir.y):u.sunCol.xyz*u.sunDir.w*smoothstep(-.03,.06,u.sunDir.y); }
     else { lc=lightAt(s,which,p,L,D); cast_=cast_&&light[which*LIGHT+5].w>0; }
     float nl=dot(n,L); if(most(lc)>=(sky_?.001:.002)&&nl>0&&!(sky_&&dot(g,L)<=0)){ add=lc*(m.dif*nl+m.spc*pow(saturate(dot(n,normalize(L-rd))),m.gl)); if(which==-2) add*=m.cloud; float shade=cast_?(sky_?u.ambient.w:1):0; if(shade<1) give(PATH(i),add*(1-shade)); add*=shade; }
-    bool in=most(add)>1e-4; uint at=enter(QUEUE(SHADOWS),in); if(in){ Dim q; q.o=p+g*max(2e-4,length(p-u.camPos.xyz)*3e-5); q.d=L; q.add=add; q.far=D; q.self=k.obj; q.path=i; dims[at]=q; }
+    bool in=most(add)>1e-4; uint at=enter(QUEUE(SHADOWS),in); if(in){ Dim q; q.o=p+g*max(2e-4,length(p-u.camPos.xyz)*3e-5); q.d=L; q.add=add; q.far=D; q.self=k.obj; q.path=i; q.through=1; q.t=0; dims[at]=q; }
 }
 // The light that nothing solid stops.
 kernel void shadow(ARGS){
     if(gid>=atomic_load_explicit(QUEUE(SHADOWS)+3,memory_order_relaxed)) return; SCENE; device const Dim& q=dims[gid]; Near h; bool open=!closest(s,q.o,q.d,0,q.far,BLOCKER,h);
     if(HAS(P_CLEAR)) LINE(TINTS,gid,open) else if(open) give(PATH(q.path),q.add);
 }
-// The light that goes through clear objects.
-kernel void tint(ARGS){ PICK(TINTS); Dim q=dims[i]; give(PATH(q.path),float3(q.add)*filtered(s,q.o,q.d,q.far,q.self)); }
+// Only the rays that crossed a surface look for the next one. The two lists trade places at each crossing.
+// Shadow reads dims directly, so its place in lists is free.
+kernel void tint(ARGS, constant uint& step [[buffer(26)]]){
+    device atomic_uint* line=QUEUE(TINTS)+4*step; if(gid>=atomic_load_explicit(line+3,memory_order_relaxed)) return;
+    SCENE; uint i=lists[(TINTS-(step&1))*pass.z+gid]; Dim q=dims[i]; float3 T=q.through;
+    bool more=filterStep(s,q.o,q.d,q.far,q.self,q.t,T)&&step+1<CROSSINGS;
+    if(!more) give(PATH(q.path),float3(q.add)*T);
+    else { dims[i].through=T; dims[i].t=q.t; }
+    if(step+1<CROSSINGS){ uint at=enter(line+4,more); if(more) lists[(SHADOWS+(step&1))*pass.z+at]=i; }
+}
 static float3 shown(constant U& u, float3 c){ if(u.flags.x==0&&(u.flags.y&F_GAMMA)) c=pow(max(c,0.0),float3(1/1.25)); return c; }
 // How far the picture of the odd samples is from the picture of the even ones. The mean of both is closer to the final colour than half of that.
 static float doubt(constant U& u, device const float4* accum, device const float4* odd, uint2 p){

@@ -172,6 +172,33 @@ final class RenderTests: XCTestCase {
         XCTAssertGreaterThan(mean.min()!, 0.4)
     }
 
+    func testTheFirstSixPanesOfGlassTintTheLight() throws {
+        var lamp = Object(.light)
+        lamp.light = Light()
+        lamp.xf.pos = V3(20, 0, -30)
+        var s = scene([ball(), lamp])
+        s.camera.v.pos = V3(0, 0, -50)
+        s.camera.v.pitch = 0
+        s.sky.mode = 3
+        s.sky.sunOn = false
+        s.sky.v.altitude = 30
+        s.sky.v.ambient = .zero
+        func red() throws -> Float {
+            let job = try Renderer.shared.get().job(s, width: 9, height: 9)
+            try job.step()
+            return job.pixel(4, 4).x
+        }
+        let clear = try red()
+        XCTAssertGreaterThan(clear, 0.1)
+        for i in 1...7 {
+            var pane = Object(.plane)
+            pane.xf = Xform(pos: V3(Float(2 * i), 0, 0), rot: V3(0, 0, 90))
+            pane.material.v.transparency = 0.8
+            s.objects.append(pane)
+        }
+        XCTAssertEqual(try red(), clear * pow(0.8, 6), accuracy: 0.0001)
+    }
+
     // MARK: programs and samples
     /// Everything at once: solids, volumes, clear and rough materials, lights that show, clouds and fog.
     private func everything() -> Scene {

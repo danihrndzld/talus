@@ -90,12 +90,13 @@ enum Kernel: String, CaseIterable {
         case .outside: 2
         case .mist: 3
         case .cover, .lamp: 4
-        case .shadow: 5 + 2 * Int(light + 2)
-        case .tint: 6 + 2 * Int(light + 2)
+        case .shadow: 5 + (1 + Self.crossings) * Int(light + 2)
+        case .tint: 6 + (1 + Self.crossings) * Int(light + 2)
         }
     }
     /// How many lists that makes. The sun and the moon come on top of the lights.
-    static func lists(lights: Int) -> Int { 5 + 2 * (lights + 2) }
+    static func lists(lights: Int) -> Int { 5 + (1 + crossings) * (lights + 2) }
+    static let crossings = 6
 
     /// The kernels of one round. Masks and maps only need to know what the camera sees.
     static func order(_ f: Features, lights: [Int32], onlySeen: Bool) -> [(Kernel, light: Int32)] {
