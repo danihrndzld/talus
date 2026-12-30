@@ -59,6 +59,13 @@ final class RenderTests: XCTestCase {
         XCTAssertEqual(try look(scene([land, ball(z: 30)])).object, 0)
         XCTAssertEqual(try look(scene([clipped, ball(z: 30)])).object, 1)
     }
+    func testTheSecondSideOfALatticeCanBeCloserThanTheFirst() throws {
+        var land = Object(.terrain)
+        land.xf = Xform(pos: V3(1, 2, 0), rot: V3(90, 0, 0), scale: V3(20, 20, 20))
+        land.terrain = Terrain(n: 5, h: [Float](repeating: 0.5, count: 25))
+        land.terrain!.lattice = true
+        XCTAssertEqual(try look(scene([land])).distance, 45, accuracy: 0.05)
+    }
     func testAHiddenGroupHidesWhatIsInside() throws {
         var group = Object(.group, "g", Xform(scale: V3(1, 1, 1))), inside = ball()
         group.hidden = true

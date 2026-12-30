@@ -226,7 +226,7 @@ NOINLINE static bool terrainHit(S s, device const float4* ob, float3 o, float3 d
     int nx=d.x>0?0:1, nz=d.z>0?0:1; bool xm=abs(d.x)>abs(d.z); uint top=base+N*N; if(!inside_) for(int l=1;l<L;l++){ int w=((N-2)>>l)+1; top+=w*w*2; }
     int2 first=inside_? clamp(int2((o.xz+d.xz*tmin+.5)*(N-1)),0,N-2) : 0;
     for(int side=0; side<(lat?2:1); side++){
-        float sy= lat? (side?-.5:.5) : 1.0, oy= lat? 0 : -0.5; int l=inside_?0:L,x=first.x,y=first.y; uint at=top;
+        float prior=best, sy= lat? (side?-.5:.5) : 1.0, oy= lat? 0 : -0.5; int l=inside_?0:L,x=first.x,y=first.y; uint at=top;
         while(true){ int w=((N-2)>>l)+1; bool in=x<w&&y<w;
             if(in){ float2 a; if(l>0){ uint k=at+(y*w+x)*2; a=float2(s.height[k],s.height[k+1]); }
                 else { uint k=base+y*N+x; float4 z=float4(s.height[k],s.height[k+1],s.height[k+N],s.height[k+N+1]); a=float2(min(min(z.x,z.y),min(z.z,z.w)),max(max(z.x,z.y),max(z.z,z.w))); }
@@ -236,6 +236,8 @@ NOINLINE static bool terrainHit(S s, device const float4* ob, float3 o, float3 d
                 for(int tr=0;tr<2;tr++){ float3 v0=tr?float3(xb,z.w,yb):float3(xa,z.x,ya), e1=tr?float3(xa-xb,z.z-z.w,0):float3(xb-xa,z.y-z.x,0), e2=tr?float3(0,z.y-z.w,ya-yb):float3(0,z.z-z.x,yb-ya);
                     float3 pv=cross(d,e2); float det=dot(e1,pv); if(det==0) continue; float id=1/det; float3 tv=o-v0; float u=dot(tv,pv)*id; if(u<0||u>1) continue; float3 qv=cross(tv,e1); float v=dot(d,qv)*id; if(v<0||u+v>1) continue; float t=dot(e2,qv)*id; if(t<=tmin||t>=best) continue; if(fl&O_CLIP){ float hh=(o.y+t*d.y-oy)/sy; if(hh<ob[7].y||hh>ob[7].z) continue; }
                     best=t; found=true; h.part=((y*N+x)*2+tr)*2+side; if(any_) return true; } }
+            // The ray crosses the cells in order. After both triangles, only the other side or the walls can be closer.
+            if(best<prior) break;
             bool up=true; while(up){ if(l==L) break; int fx=(x&1)^nx, fz=(y&1)^nz, k=xm? fx*2+fz : fz*2+fx;
                 if(k<3){ k++; fx=xm? k>>1 : k&1; fz=xm? k&1 : k>>1; x=(x&~1)|(fx^nx); y=(y&~1)|(fz^nz); up=false; }
                 else { if(l>0){ w=((N-2)>>l)+1; at+=w*w*2; } l++; x>>=1; y>>=1; } }
